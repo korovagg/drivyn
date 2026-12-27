@@ -1,6 +1,6 @@
 [package]
 name = "drivyn"
-version = "0.1.2"
+version = "0.1.3"
 description = "Drivyn — a lightweight driver and software updater for Windows"
 authors = ["Korowin"]
 license = "MIT"

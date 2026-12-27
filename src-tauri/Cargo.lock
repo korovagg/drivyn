@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "drivyn"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "drivyn-core",
  "serde_json",
@@ -711,7 +711,7 @@ dependencies = [
 
 [[package]]
 name = "drivyn-core"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "bytes",
  "chrono",

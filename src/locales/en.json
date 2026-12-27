@@ -14,6 +14,7 @@
     "later": "Later",
     "dismiss": "Dismiss",
     "details": "Details",
+    "close": "Close",
     "openReleases": "Open releases page"
   },
   "tabs": {
@@ -134,7 +135,8 @@
     "languageAuto": "Auto (system language)"
   },
   "errors": {
-    "details": "Details: {{detail}}",
+    "details": "Details",
+    "detailsTitle": "Error details",
     "internal": "An internal error occurred.",
     "invalid_request": "The request was empty or invalid.",
     "job_already_running": "Another check or installation is already running. Wait for it to finish.",
@@ -143,6 +145,7 @@
     "winget_spawn_failed": "Could not start winget.",
     "winget_scan_failed": "winget could not list your installed programs.",
     "winget_install_failed": "winget could not update this program (code {{code}}).",
+    "winget_installer_failed": "The program's installer failed (code {{code}}). If the program is running, close it completely and try again.",
     "winget_package_in_use": "The program is running or its files are in use. Close it completely and try again.",
     "winget_disk_full": "There is not enough free disk space to install the update.",
     "winget_no_network": "No Internet connection: the installer could not be downloaded.",

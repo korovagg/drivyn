@@ -613,10 +613,7 @@ export default function App() {
           <div className="banner banner-warn" role="status">
             <div className="banner-text">
               <span>
-                {t("scan.hardwareFailed")}{" "}
-                {scan.hardwareError.detail
-                  ? t("errors.details", { detail: scan.hardwareError.detail })
-                  : null}
+                {t("scan.hardwareFailed")} <ErrorText error={scan.hardwareError} showDetail />
               </span>
             </div>
           </div>

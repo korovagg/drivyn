@@ -20,6 +20,7 @@ pub enum ErrorCode {
     WingetSpawnFailed,
     WingetScanFailed,
     WingetInstallFailed,
+    WingetInstallerFailed,
     WingetPackageInUse,
     WingetDiskFull,
     WingetNoNetwork,

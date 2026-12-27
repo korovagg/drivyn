@@ -97,6 +97,8 @@ Tested on that machine:
 
 - scans from Windows Update, NVIDIA, AMD, the Intel feed and winget, including the “up to date” list and search;
 - a program update through winget;
+- a failed winget update while the target program is running;
+- in-app self-update from one release to another;
 - an AMD Chipset Software update: driver backup, System Restore point, download, signature check and the AMD installer;
 - English/Russian UI, theme and language settings, and the log drawer;
 - the release pipeline (NSIS installer, updater signature, `latest.json`).
@@ -104,11 +106,9 @@ Tested on that machine:
 Not tested yet:
 
 - clean install, uninstall and Windows 10;
-- in-app self-update from one release to another;
 - installing drivers through Windows Update (no pending driver updates were available);
 - NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
 - the installed-version check after a real AMD update (covered by unit tests only; no newer AMD update was available on the test machine);
-- a failed winget update while the target program is running;
 - other hardware, ARM64 and WSUS/group-policy environments;
 - `winget install Korowin.Drivyn` (the manifest is still in review).
 

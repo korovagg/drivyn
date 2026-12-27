@@ -21,6 +21,7 @@ pub const SCAN_TIMEOUT: Duration = Duration::from_secs(180);
 pub const UPGRADE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 // WinGet HRESULT codes, see doc/windows/package-manager/winget/returnCodes.md in microsoft/winget-cli.
+pub const ERR_SHELLEXEC_INSTALL_FAILED: u32 = 0x8A15_0006;
 pub const ERR_NO_APPLICATIONS_FOUND: u32 = 0x8A15_0014;
 pub const ERR_UPDATE_NOT_APPLICABLE: u32 = 0x8A15_002B;
 pub const ERR_UPGRADE_VERSION_NOT_NEWER: u32 = 0x8A15_004F;
@@ -33,8 +34,10 @@ pub const ERR_INSTALL_NO_NETWORK: u32 = 0x8A15_0107;
 pub const ERR_INSTALL_REBOOT_REQUIRED_TO_FINISH: u32 = 0x8A15_0109;
 pub const ERR_INSTALL_REBOOT_REQUIRED_FOR_INSTALL: u32 = 0x8A15_010A;
 pub const ERR_INSTALL_REBOOT_INITIATED: u32 = 0x8A15_010B;
+pub const ERR_MSI_INSTALL_FAILED: u32 = 0x8A15_0049;
 pub const ERR_INSTALL_BLOCKED_BY_POLICY: u32 = 0x8A15_010F;
 pub const ERR_INSTALL_PACKAGE_IN_USE_BY_APPLICATION: u32 = 0x8A15_0111;
+pub const ERR_INSTALL_CUSTOM_ERROR: u32 = 0x8A15_0115;
 
 /// Formats a winget exit code as the HRESULT hex string shown to the user (`0x8A150101`).
 pub fn format_winget_code(code: i32) -> String {
@@ -48,6 +51,12 @@ pub fn failure_code_for_exit(code: i32) -> ErrorCode {
         ERR_INSTALL_PACKAGE_IN_USE
         | ERR_INSTALL_FILE_IN_USE
         | ERR_INSTALL_PACKAGE_IN_USE_BY_APPLICATION => ErrorCode::WingetPackageInUse,
+        // Generic installer failures: winget prints the installer exit code and log path in the
+        // output but cannot tell why the installer failed (e.g. an Inno Setup installer aborts
+        // silently while the program is running). The UI message suggests closing the program.
+        ERR_SHELLEXEC_INSTALL_FAILED | ERR_MSI_INSTALL_FAILED | ERR_INSTALL_CUSTOM_ERROR => {
+            ErrorCode::WingetInstallerFailed
+        }
         ERR_INSTALL_DISK_FULL => ErrorCode::WingetDiskFull,
         ERR_INSTALL_NO_NETWORK => ErrorCode::WingetNoNetwork,
         ERR_BLOCKED_BY_POLICY | ERR_INSTALL_BLOCKED_BY_POLICY => ErrorCode::WingetBlockedByPolicy,
@@ -451,6 +460,22 @@ mod tests {
             failure_code_for_exit(-1978334966),
             ErrorCode::WingetRebootBeforeInstall
         );
+        // 0x8A150006 shell-exec installer failed, 0x8A150049 MSI install failed,
+        // 0x8A150115 custom installer error: generic installer failures.
+        for code in [
+            ERR_SHELLEXEC_INSTALL_FAILED,
+            ERR_MSI_INSTALL_FAILED,
+            ERR_INSTALL_CUSTOM_ERROR,
+        ] {
+            assert_eq!(
+                failure_code_for_exit(code as i32),
+                ErrorCode::WingetInstallerFailed
+            );
+        }
+        assert_eq!(
+            failure_code_for_exit(-1978335226), // 0x8A150006
+            ErrorCode::WingetInstallerFailed
+        );
         assert_eq!(
             failure_code_for_exit(-1978335231),
             ErrorCode::WingetInstallFailed
@@ -483,6 +508,26 @@ mod tests {
             generic.params.get("code").map(String::as_str),
             Some("0x00000005")
         );
+
+        // Running program with an Inno Setup package: winget reports the generic installer
+        // failure code and only the installer exit code and log path in the output.
+        let installer = winget_failure_error(
+            Some(-1978335226),
+            "Found CrystalDiskInfo [CrystalDewWorld.CrystalDiskInfo] Version 9.9.6\n\
+             Starting package install...\n\
+             Installer failed with exit code: 1\n\
+             Installer log is available at: C:\\Logs\\CrystalDiskInfo.log",
+        );
+        assert_eq!(installer.code, ErrorCode::WingetInstallerFailed);
+        assert_eq!(
+            installer.params.get("code").map(String::as_str),
+            Some("0x8A150006")
+        );
+        assert!(installer
+            .detail
+            .as_deref()
+            .unwrap_or("")
+            .contains("Installer failed with exit code: 1"));
 
         // Process without an exit code: the {{code}} placeholder must still be filled.
         let unknown = winget_failure_error(None, "terminated");

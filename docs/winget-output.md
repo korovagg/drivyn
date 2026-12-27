@@ -67,6 +67,7 @@ version are simply absent from the inventory.
 | `0x8A15010B` | -1978334965 | restart initiated | done + reboot flag |
 | `0x8A150014` | -1978335212 | no applications found | empty scan result |
 | `0x8A150101`, `0x8A150103`, `0x8A150111` | | package / file in use | failed, `winget_package_in_use` ("the program is running…") |
+| `0x8A150006`, `0x8A150049`, `0x8A150115` | | installer / MSI / custom installer failed | failed, `winget_installer_failed` (suggests closing the program; winget's output names the installer exit code and log) |
 | `0x8A150105` | | disk full | failed, `winget_disk_full` |
 | `0x8A150107` | | no network | failed, `winget_no_network` |
 | `0x8A15003A`, `0x8A15010F` | | blocked by policy | failed, `winget_blocked_by_policy` |
@@ -77,6 +78,11 @@ version are simply absent from the inventory.
 
 Failure codes are mapped by `failure_code_for_exit`; the UI shows a localized explanation plus the
 raw winget output as detail text, and the same text goes to `drivyn.log`.
+
+For Inno Setup packages winget returns `0x8A150006` with `Installer failed with exit code: 1` when
+the silent installer aborts because the program is running (the installer suppresses its “already
+running” message box and exits). Winget does not distinguish this case, so Drivyn maps the generic
+installer failure codes to a message that suggests closing the program.
 
 ## Upgrade command
 
