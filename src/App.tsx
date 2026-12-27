@@ -562,6 +562,7 @@ export default function App() {
             type="button"
             className="btn btn-secondary btn-icon"
             onClick={() => setBackupsOpen(true)}
+            disabled={busy}
             aria-label={t("backups.open")}
             title={t("backups.open")}
             aria-haspopup="dialog"
@@ -1023,7 +1024,7 @@ export default function App() {
         onClearIgnored={onClearIgnored}
         onClose={onCloseSettings}
       />
-      <BackupsDialog open={backupsOpen} onClose={() => setBackupsOpen(false)} />
+      <BackupsDialog open={backupsOpen} busy={busy} onClose={() => setBackupsOpen(false)} />
       <HistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
       {notesOpen && update.notes ? (
         <Modal

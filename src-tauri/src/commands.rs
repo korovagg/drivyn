@@ -272,7 +272,11 @@ pub async fn list_driver_backups() -> Result<Vec<backups::BackupInfo>, AppError>
 
 /// Re-installs all driver packages from the named backup snapshot with `pnputil`.
 #[tauri::command]
-pub async fn restore_driver_backup(name: String) -> Result<(), AppError> {
+pub async fn restore_driver_backup(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<(), AppError> {
+    let _job_guard = state.begin_job()?;
     let root = paths::backups_dir();
     tokio::task::spawn_blocking(move || backups::restore_backup(&root, &name))
         .await

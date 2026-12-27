@@ -15,18 +15,21 @@ import {
 
 interface BackupsDialogProps {
   open: boolean;
+  /** True while a scan or an install job is running elsewhere in the app. */
+  busy: boolean;
   onClose: () => void;
 }
 
 /** Lists driver backup snapshots and restores one of them with pnputil (with confirmation). */
-export function BackupsDialog({ open, onClose }: BackupsDialogProps) {
+export function BackupsDialog({ open, busy, onClose }: BackupsDialogProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const [backups, setBackups] = useState<BackupInfo[] | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState<string | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
+  const restoreDisabled = busy || restoring !== null;
 
   const refresh = useCallback(async () => {
     try {
@@ -53,7 +56,7 @@ export function BackupsDialog({ open, onClose }: BackupsDialogProps) {
   }
 
   const restore = async (name: string) => {
-    setBusy(name);
+    setRestoring(name);
     setError(null);
     setRestored(null);
     try {
@@ -63,7 +66,7 @@ export function BackupsDialog({ open, onClose }: BackupsDialogProps) {
     } catch (caught) {
       setError(asAppError(caught));
     } finally {
-      setBusy(null);
+      setRestoring(null);
     }
   };
 
@@ -111,15 +114,17 @@ export function BackupsDialog({ open, onClose }: BackupsDialogProps) {
                     <button
                       type="button"
                       className="btn btn-warn btn-sm"
-                      disabled={busy !== null}
+                      disabled={restoreDisabled}
                       onClick={() => void restore(backup.name)}
                     >
-                      {busy === backup.name ? t("backups.restoring") : t("backups.confirmRestore")}
+                      {restoring === backup.name
+                        ? t("backups.restoring")
+                        : t("backups.confirmRestore")}
                     </button>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      disabled={busy !== null}
+                      disabled={restoring !== null}
                       onClick={() => setConfirming(null)}
                     >
                       {t("actions.cancel")}
@@ -129,7 +134,7 @@ export function BackupsDialog({ open, onClose }: BackupsDialogProps) {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={busy !== null}
+                    disabled={restoreDisabled}
                     onClick={() => setConfirming(backup.name)}
                   >
                     {t("backups.restore")}
