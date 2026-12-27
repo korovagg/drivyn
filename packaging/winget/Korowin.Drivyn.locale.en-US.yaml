@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
 # Template: replace {{VERSION}} with the released version (without the leading "v").
 PackageIdentifier: Korowin.Drivyn
 PackageVersion: "{{VERSION}}"
@@ -21,4 +21,4 @@ Tags:
   - winget
   - utility
 ManifestType: defaultLocale
-ManifestVersion: 1.10.0
+ManifestVersion: 1.12.0

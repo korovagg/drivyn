@@ -30,7 +30,7 @@ Keep the winget `Scope: machine` in sync with `bundle.windows.nsis.installMode =
    ```
 
    With the three YAML files in one folder, `wingetcreate validate <folder>` is enough. Fix any
-   schema errors it reports (the `ManifestVersion` in the templates is 1.10.0; bump all three files
+   schema errors it reports (the `ManifestVersion` in the templates is 1.12.0; bump all three files
    together if `wingetcreate` targets a newer schema).
 
 4. Submit a pull request to [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs):

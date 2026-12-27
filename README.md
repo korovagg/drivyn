@@ -100,17 +100,19 @@ Drivyn 0.1.0 was developed and tested on **one physical machine**. No virtual ma
 **Verified on that machine:**
 - Scanning in the real app: Windows Update driver search (no pending driver updates there), NVIDIA adapter (GTX 1060 reported as up to date, 582.78 → 582.78), AMD adapter (live AMD Chipset Software offer 7.09.23.2230 → 8.11.26.148 with the AM4 B550 details link), Intel DSA feed parsing against the live feed (no Intel devices are present), winget scan and inventory (29 available upgrades, 94 winget-managed packages), the “up to date” device list (Realtek High Definition Audio, TP-Link Bluetooth USB Adapter, Realtek PCIe GbE).
 - Updating a program through the UI: WizTree 4.34 → 4.35 via `winget upgrade`; the item moved to “Up to date” without a re-scan.
-- Interface: English, Russian and Auto language modes, System/Light/Dark theme in Settings, search, log drawer.
+- Interface: English, Russian and Auto language modes, System/Light/Dark theme and language in the Settings dialog, search, log drawer.
 - Local builds: NSIS installer and updater signature (`.sig`); the exe and installer embed the `requireAdministrator` manifest.
+- Release pipeline: GitHub Actions `CI` (push to `main`) and `Release` (tag `v0.1.0`) passed; the published release contains `Drivyn_0.1.0_x64-setup.exe` (2.65 MB), its `.sig` and `latest.json`; `https://github.com/korovagg/drivyn/releases/latest/download/latest.json` responds with version `0.1.0`, and the asset link inside it returns the installer (`Accept: application/octet-stream`).
 
 **Not verified (use with care):**
-- Installing or uninstalling from the NSIS installer on a clean machine (Program Files / HKLM uninstall entry, Start Menu shortcut, uninstall) and running on Windows 10; only the portable build output (`target\release\drivyn.exe`) was launched during development.
+- Installing or uninstalling from the NSIS installer on a clean machine (Program Files / HKLM uninstall entry, Start Menu shortcut, uninstall) and running on Windows 10; only the portable build output (`target\release\drivyn.exe`) was launched during development, and the installer published in the release was not run.
+- Applying a self-update from an older installed version to a newer one (the release artifacts, signature file and `latest.json` are in place and reachable, but no newer release existed yet to exercise the full download → verify → install → relaunch flow).
 - Installing drivers through Windows Update: no pending Windows Update drivers were available on the test machine, so the `IUpdateInstaller` path was not executed.
 - Vendor driver installation end to end: the AMD chipset update was offered but not installed through Drivyn; NVIDIA's silent flags (`-s -noreboot`) were not exercised against a real installer; Intel installers and AMD Radeon/Adrenalin were not tested (no such hardware).
 - Driver backup (`pnputil /export-driver`) and System Restore point creation inside a real driver update job (the step is implemented and its arguments are unit-tested, but the complete driver update flow was not carried out).
 - A failed `winget` update while the target program is running: the failure itself was seen during testing, but the specific “program is running” message was added afterwards and not re-checked by reproducing that case.
 - Other hardware and Windows builds: laptops/OEM drivers, other GPUs/audio/network chips, Windows 10, ARM64, corporate WSUS/policy environments.
-- The winget manifest submission in `microsoft/winget-pkgs`.
+- The winget manifest was validated by `wingetcreate` and submitted as [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904); it was still open (not merged) at the time of writing, so `winget install Korowin.Drivyn` has not been run yet.
 
 If something goes wrong in one of the unverified areas, please open an issue with the relevant lines from `C:\ProgramData\Drivyn\logs\drivyn.log`.
 
