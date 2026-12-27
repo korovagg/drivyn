@@ -1,0 +1,161 @@
+//! Line-delimited JSON protocol between the non-elevated UI process and the elevated helper
+//! process (`drivyn.exe --helper --pipe <name>`).
+//!
+//! The UI owns the job slot and sends one [`HelperRequest`]; the helper streams
+//! [`HelperMessage`] lines back and finishes with a terminal message (`install_finished`,
+//! `restore_finished`, `reboot_finished` or `error`).
+
+use serde::{Deserialize, Serialize};
+
+use crate::errors::AppError;
+use crate::model::{InstallSummary, ItemResult, JobProgress, SafetyReport};
+use crate::state::CachedItem;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case")]
+pub enum HelperRequest {
+    InstallItems {
+        items: Vec<CachedItem>,
+        ids: Vec<String>,
+    },
+    RestoreDriverBackup {
+        name: String,
+    },
+    RebootNow,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HelperMessage {
+    Job { progress: JobProgress },
+    ItemFinished { result: ItemResult },
+    Safety { report: SafetyReport },
+    Log { line: String },
+    InstallFinished { summary: InstallSummary },
+    RestoreFinished,
+    RebootFinished,
+    Error { error: AppError },
+}
+
+impl HelperMessage {
+    /// Terminal messages complete the request; the main process stops reading afterwards.
+    pub fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            HelperMessage::InstallFinished { .. }
+                | HelperMessage::RestoreFinished
+                | HelperMessage::RebootFinished
+                | HelperMessage::Error { .. }
+        )
+    }
+}
+
+/// Serializes a protocol value into one JSON line (without the trailing newline).
+pub fn encode_line<T: Serialize>(value: &T) -> Option<String> {
+    serde_json::to_string(value).ok()
+}
+
+pub fn parse_request(line: &str) -> Option<HelperRequest> {
+    serde_json::from_str(line).ok()
+}
+
+pub fn parse_message(line: &str) -> Option<HelperMessage> {
+    serde_json::from_str(line).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::errors::ErrorCode;
+    use crate::model::{InstallKind, ItemKind, ItemStatus, Source, UpdateItem};
+    use crate::state::ItemAction;
+
+    fn sample_item(id: &str) -> CachedItem {
+        CachedItem {
+            item: UpdateItem {
+                id: id.into(),
+                kind: ItemKind::Software,
+                source: Source::Winget,
+                category: "software".into(),
+                name: "Sample".into(),
+                installed_version: Some("1.0".into()),
+                available_version: "2.0".into(),
+                release_date: None,
+                size_bytes: None,
+                details_url: None,
+                install_kind: InstallKind::Winget,
+            },
+            action: ItemAction::Winget {
+                package_id: id.into(),
+            },
+        }
+    }
+
+    #[test]
+    fn requests_round_trip() {
+        let request = HelperRequest::InstallItems {
+            items: vec![sample_item("app")],
+            ids: vec!["app".into(), "missing".into()],
+        };
+        let line = encode_line(&request).unwrap();
+        assert!(!line.contains('\n'));
+        let parsed = parse_request(&line).unwrap();
+        match parsed {
+            HelperRequest::InstallItems { items, ids } => {
+                assert_eq!(items.len(), 1);
+                assert_eq!(items[0].item.id, "app");
+                assert_eq!(ids, vec!["app", "missing"]);
+            }
+            other => panic!("unexpected request: {other:?}"),
+        }
+        assert!(matches!(
+            parse_request(&encode_line(&HelperRequest::RebootNow).unwrap()),
+            Some(HelperRequest::RebootNow)
+        ));
+        assert!(parse_request("not json").is_none());
+    }
+
+    #[test]
+    fn messages_round_trip_and_mark_terminal() {
+        let progress = HelperMessage::Job {
+            progress: JobProgress::phase("app", crate::model::JobPhase::Preparing),
+        };
+        assert!(!progress.is_terminal());
+        assert!(parse_message(&encode_line(&progress).unwrap()).is_some());
+
+        let log = HelperMessage::Log {
+            line: "hello".into(),
+        };
+        assert!(!log.is_terminal());
+        assert!(matches!(
+            parse_message(&encode_line(&log).unwrap()),
+            Some(HelperMessage::Log { line }) if line == "hello"
+        ));
+
+        let error = HelperMessage::Error {
+            error: AppError::new(ErrorCode::ElevationCancelled),
+        };
+        assert!(error.is_terminal());
+        assert!(matches!(
+            parse_message(&encode_line(&error).unwrap()),
+            Some(HelperMessage::Error { error }) if error.code == ErrorCode::ElevationCancelled
+        ));
+        assert!(HelperMessage::RestoreFinished.is_terminal());
+        assert!(HelperMessage::RebootFinished.is_terminal());
+        assert!(matches!(
+            parse_message(&encode_line(&HelperMessage::InstallFinished {
+                summary: InstallSummary {
+                    results: vec![ItemResult {
+                        id: "app".into(),
+                        status: ItemStatus::Done,
+                        error: None,
+                    }],
+                    reboot_required: false,
+                    safety: None,
+                }
+            })
+            .unwrap()),
+            Some(HelperMessage::InstallFinished { summary }) if summary.results.len() == 1
+        ));
+    }
+}

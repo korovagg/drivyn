@@ -1,18 +1,21 @@
 //! Tauri commands: thin adapters over `drivyn-core` plus the scan orchestrator.
 
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
 use crate::backups;
 use crate::clipboard;
+use crate::elevated;
 use crate::errors::{AppError, ErrorCode};
 use crate::hardware::{self, Hardware};
 use crate::history;
-use crate::job::{self, JobEvents};
+use crate::job::JobEvents;
 use crate::model::*;
 use crate::paths;
 use crate::state::{AppState, CachedItem, ItemAction};
+use crate::tray::{BackgroundChecks, TrayHandles};
 use crate::vendors;
 use crate::winget;
 use crate::wua;
@@ -245,15 +248,21 @@ impl JobEvents for TauriJobEvents {
     }
 }
 
-/// Installs the selected items sequentially. Only items from the last scan can be installed.
+/// Installs the selected items sequentially in the elevated helper. Only items from the last scan
+/// can be installed; the job slot is held in this process for the whole run.
 #[tauri::command]
 pub async fn install_items(
     app: AppHandle,
     state: State<'_, AppState>,
     ids: Vec<String>,
 ) -> Result<InstallSummary, AppError> {
+    if ids.is_empty() {
+        return Err(AppError::new(ErrorCode::InvalidRequest));
+    }
+    let _job_guard = state.begin_job()?;
+    let items: Vec<CachedItem> = state.resolve(&ids).into_iter().flatten().collect();
     let events: Arc<dyn JobEvents> = Arc::new(TauriJobEvents { app });
-    job::install_items(&state, ids, &job::RealRuntime, events).await
+    elevated::install_items(items, ids, events).await
 }
 
 /// Lists driver backup snapshots, newest first.
@@ -270,22 +279,15 @@ pub async fn list_driver_backups() -> Result<Vec<backups::BackupInfo>, AppError>
         })
 }
 
-/// Re-installs all driver packages from the named backup snapshot with `pnputil`.
+/// Re-installs all driver packages from the named backup snapshot with `pnputil` (in the elevated
+/// helper).
 #[tauri::command]
 pub async fn restore_driver_backup(
     state: State<'_, AppState>,
     name: String,
 ) -> Result<(), AppError> {
     let _job_guard = state.begin_job()?;
-    let root = paths::backups_dir();
-    tokio::task::spawn_blocking(move || backups::restore_backup(&root, &name))
-        .await
-        .map_err(|err| {
-            AppError::with_detail(
-                ErrorCode::Internal,
-                format!("driver restore task failed: {err}"),
-            )
-        })?
+    elevated::restore_driver_backup(name).await
 }
 
 /// Opens one of Drivyn's data folders (`logs`, `downloads` or `driver-backups`) in Explorer.
@@ -302,19 +304,16 @@ pub fn open_data_folder(folder: String) -> Result<(), AppError> {
             ));
         }
     };
-    paths::ensure_dir(&dir).map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::IoFailed,
-            format!("cannot create {}: {err}", dir.display()),
-        )
-    })?;
+    // The UI is not elevated: folders like downloads/driver-backups are created by the helper and
+    // may not exist yet. Fall back to the data root when the subfolder is missing.
+    let target = if dir.is_dir() { dir } else { paths::data_dir() };
     std::process::Command::new("explorer.exe")
-        .arg(&dir)
+        .arg(&target)
         .spawn()
         .map_err(|err| {
             AppError::with_detail(
                 ErrorCode::IoFailed,
-                format!("cannot open {}: {err}", dir.display()),
+                format!("cannot open {}: {err}", target.display()),
             )
         })?;
     Ok(())
@@ -341,22 +340,62 @@ pub async fn copy_to_clipboard(text: String) -> Result<(), AppError> {
         })?
 }
 
-/// Restarts Windows immediately.
+/// Restarts Windows immediately (through the elevated helper, holding the job slot so it cannot
+/// race with an install or backup restore).
 #[tauri::command]
-pub async fn reboot_now() -> Result<(), AppError> {
+pub async fn reboot_now(state: State<'_, AppState>) -> Result<(), AppError> {
+    let _job_guard = state.begin_job()?;
     tracing::info!("user requested a restart");
-    let output = std::process::Command::new("shutdown.exe")
-        .args(["/r", "/t", "0"])
-        .output()
-        .map_err(|err| AppError::with_detail(ErrorCode::RebootFailed, err.to_string()))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(AppError::with_detail(
-            ErrorCode::RebootFailed,
-            format!("shutdown.exe exited with code {:?}", output.status.code()),
-        ))
+    elevated::reboot_now().await
+}
+
+/// Updates the localized tray menu labels from the frontend.
+#[tauri::command]
+pub fn update_tray_menu(
+    handles: State<'_, TrayHandles>,
+    open: String,
+    check: String,
+    quit: String,
+) -> Result<(), AppError> {
+    handles.open.set_text(open).map_err(|err| {
+        AppError::with_detail(
+            ErrorCode::Internal,
+            format!("cannot update tray menu: {err}"),
+        )
+    })?;
+    handles.check.set_text(check).map_err(|err| {
+        AppError::with_detail(
+            ErrorCode::Internal,
+            format!("cannot update tray menu: {err}"),
+        )
+    })?;
+    handles.quit.set_text(quit).map_err(|err| {
+        AppError::with_detail(
+            ErrorCode::Internal,
+            format!("cannot update tray menu: {err}"),
+        )
+    })?;
+    Ok(())
+}
+
+/// Sets the tray tooltip (for example "Drivyn — updates: 3").
+#[tauri::command]
+pub fn set_tray_tooltip(app: AppHandle, text: String) -> Result<(), AppError> {
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        tray.set_tooltip(Some(text)).map_err(|err| {
+            AppError::with_detail(
+                ErrorCode::Internal,
+                format!("cannot set tray tooltip: {err}"),
+            )
+        })?;
     }
+    Ok(())
+}
+
+/// Enables or disables periodic background checks (called from the frontend setting).
+#[tauri::command]
+pub fn set_background_checks(state: State<'_, BackgroundChecks>, enabled: bool) {
+    state.0.store(enabled, Ordering::SeqCst);
 }
 
 /// Opens an https link from the allowlist in the default browser.

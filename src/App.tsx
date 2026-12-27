@@ -28,6 +28,9 @@ import {
   openDataFolder,
   openUrl,
   rebootNow,
+  setBackgroundChecks,
+  setTrayTooltip,
+  updateTrayMenu,
   type AppError,
   type ItemResult,
   type JobProgress,
@@ -39,14 +42,17 @@ import {
   type UpToDateItem,
   type UpdateItem,
 } from "./lib/ipc";
+import { notify } from "./lib/notifications";
 import {
   addIgnoredUpdate,
   isUpdateIgnored,
   loadIgnoredUpdates,
   readAutoScanSetting,
+  readBackgroundChecksSetting,
   removeIgnoredUpdate,
   saveIgnoredUpdates,
   writeAutoScanSetting,
+  writeBackgroundChecksSetting,
   type IgnoredUpdate,
 } from "./lib/preferences";
 import { matchesQuery } from "./lib/search";
@@ -61,7 +67,7 @@ const FINAL_PHASES: ReadonlySet<string> = new Set(["done", "failed", "skipped"])
 type Tab = "drivers" | "software";
 
 export default function App() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const updater = useAppUpdater();
   const { checkForUpdates } = updater;
 
@@ -93,9 +99,14 @@ export default function App() {
     loadIgnoredUpdates(),
   );
   const [autoScan, setAutoScan] = useState<boolean>(() => readAutoScanSetting());
+  const [backgroundChecks, setBackgroundChecksState] = useState<boolean>(() =>
+    readBackgroundChecksSetting(),
+  );
   const [listenersReady, setListenersReady] = useState(false);
   const [copied, setCopied] = useState(false);
   const autoScanStartedRef = useRef(false);
+  const runScanRef = useRef<() => Promise<void>>(async () => {});
+  const backgroundScanRef = useRef(false);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -173,7 +184,22 @@ export default function App() {
           return next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next;
         });
       });
-      const all = [unlistenScan, unlistenJob, unlistenFinished, unlistenSafety, unlistenLog];
+      const unlistenTrayCheck = await onEvent(EVENTS.trayCheck, () => {
+        void runScanRef.current();
+      });
+      const unlistenBackground = await onEvent(EVENTS.backgroundCheck, () => {
+        backgroundScanRef.current = true;
+        void runScanRef.current();
+      });
+      const all = [
+        unlistenScan,
+        unlistenJob,
+        unlistenFinished,
+        unlistenSafety,
+        unlistenLog,
+        unlistenTrayCheck,
+        unlistenBackground,
+      ];
       if (disposed) {
         all.forEach((unlisten) => unlisten());
         return;
@@ -205,36 +231,66 @@ export default function App() {
 
   const runScan = useCallback(async () => {
     if (scanning || jobRunning) {
+      backgroundScanRef.current = false;
       return;
     }
+    const isBackground = backgroundScanRef.current;
+    backgroundScanRef.current = false;
     setScanning(true);
-    setScanError(null);
-    setScanningSources([]);
-    setQuery("");
-    setLogs([]);
-    setRowStates({});
-    setSelected(new Set());
-    setSafety(null);
-    setRebootNeeded(false);
-    setRebootError(null);
-    setJobError(null);
+    if (!isBackground) {
+      setScanError(null);
+      setScanningSources([]);
+      setQuery("");
+      setLogs([]);
+      setRowStates({});
+      setSelected(new Set());
+      setSafety(null);
+      setRebootNeeded(false);
+      setRebootError(null);
+      setJobError(null);
+    }
     try {
       const result = await checkUpdates();
       setScan(result);
-      const driverCount = result.items.filter((item) => item.kind === "driver").length;
-      const softwareCount = result.items.length - driverCount;
-      if (driverCount === 0 && softwareCount > 0) {
-        setTab("software");
-      } else if (softwareCount === 0 && driverCount > 0) {
-        setTab("drivers");
+      const found = result.items.length;
+      void setTrayTooltip(
+        found > 0 ? t("tray.tooltipUpdates", { count: found }) : t("tray.tooltipUpToDate"),
+      ).catch(() => {});
+      if (isBackground && found > 0) {
+        void notify(t("app.name"), t("notifications.updatesFound", { count: found }));
+      }
+      if (!isBackground) {
+        const driverCount = result.items.filter((item) => item.kind === "driver").length;
+        const softwareCount = result.items.length - driverCount;
+        if (driverCount === 0 && softwareCount > 0) {
+          setTab("software");
+        } else if (softwareCount === 0 && driverCount > 0) {
+          setTab("drivers");
+        }
       }
     } catch (error) {
-      setScanError(asAppError(error));
+      if (!isBackground) {
+        setScanError(asAppError(error));
+      }
     } finally {
       setScanning(false);
       setScanningSources([]);
     }
-  }, [scanning, jobRunning]);
+  }, [scanning, jobRunning, t]);
+
+  useEffect(() => {
+    runScanRef.current = runScan;
+  }, [runScan]);
+
+  useEffect(() => {
+    void updateTrayMenu({ open: t("tray.open"), check: t("tray.check"), quit: t("tray.quit") }).catch(
+      () => {},
+    );
+  }, [t, i18n.language]);
+
+  useEffect(() => {
+    void setBackgroundChecks(backgroundChecks).catch(() => {});
+  }, [backgroundChecks]);
 
   useEffect(() => {
     if (!listenersReady || !autoScan || autoScanStartedRef.current) {
@@ -486,6 +542,11 @@ export default function App() {
     writeAutoScanSetting(enabled);
   }, []);
 
+  const onBackgroundChecksChange = useCallback((enabled: boolean) => {
+    setBackgroundChecksState(enabled);
+    writeBackgroundChecksSetting(enabled);
+  }, []);
+
   const onOpenLogsFolder = useCallback(() => {
     void openDataFolder("logs").catch((error) => setJobError(asAppError(error)));
   }, []);
@@ -724,7 +785,12 @@ export default function App() {
               ) : null}
             </div>
             <div className="banner-actions">
-              <button type="button" className="btn btn-warn btn-sm" onClick={() => void onReboot()}>
+              <button
+                type="button"
+                className="btn btn-warn btn-sm"
+                onClick={() => void onReboot()}
+                disabled={busy}
+              >
                 {t("actions.restartNow")}
               </button>
             </div>
@@ -1013,10 +1079,12 @@ export default function App() {
         theme={themeSetting}
         language={languageSetting}
         autoScan={autoScan}
+        backgroundChecks={backgroundChecks}
         ignoredUpdates={ignoredUpdates}
         onThemeChange={onTheme}
         onLanguageChange={onLanguage}
         onAutoScanChange={onAutoScanChange}
+        onBackgroundChecksChange={onBackgroundChecksChange}
         onRestoreIgnored={onRestoreIgnored}
         onClearIgnored={onClearIgnored}
         onClose={onCloseSettings}

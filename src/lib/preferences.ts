@@ -1,6 +1,7 @@
 // Local UI preferences stored in localStorage: startup scan and ignored updates.
 
 export const AUTO_SCAN_STORAGE_KEY = "drivyn.autoScan";
+export const BACKGROUND_CHECKS_STORAGE_KEY = "drivyn.backgroundChecks";
 export const IGNORED_UPDATES_STORAGE_KEY = "drivyn.ignoredUpdates";
 
 export interface IgnoredUpdate {
@@ -31,6 +32,27 @@ export function writeAutoScanSetting(enabled: boolean): void {
     localStorage.setItem(AUTO_SCAN_STORAGE_KEY, enabled ? "on" : "off");
   } catch {
     // Ignore storage errors: the setting still applies for this session.
+  }
+}
+
+/** Background checks are enabled unless the user explicitly turned them off. */
+export function normalizeBackgroundChecks(value: string | null | undefined): boolean {
+  return value !== "off";
+}
+
+export function readBackgroundChecksSetting(): boolean {
+  try {
+    return normalizeBackgroundChecks(localStorage.getItem(BACKGROUND_CHECKS_STORAGE_KEY));
+  } catch {
+    return true;
+  }
+}
+
+export function writeBackgroundChecksSetting(enabled: boolean): void {
+  try {
+    localStorage.setItem(BACKGROUND_CHECKS_STORAGE_KEY, enabled ? "on" : "off");
+  } catch {
+    // Ignore storage errors.
   }
 }
 

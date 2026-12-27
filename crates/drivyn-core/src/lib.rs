@@ -14,6 +14,7 @@ pub mod decode;
 pub mod devices;
 pub mod errors;
 pub mod hardware;
+pub mod helper;
 pub mod history;
 pub mod http;
 pub mod install;

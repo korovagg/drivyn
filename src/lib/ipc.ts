@@ -133,6 +133,8 @@ export const EVENTS = {
   itemFinished: "item-finished",
   safetyReport: "safety-report",
   logLine: "log-line",
+  trayCheck: "tray-check",
+  backgroundCheck: "background-check",
 } as const;
 
 export function checkUpdates(kind?: ItemKind): Promise<ScanResult> {
@@ -169,6 +171,22 @@ export function getHistory(): Promise<HistoryEntry[]> {
 
 export function copyToClipboard(text: string): Promise<void> {
   return invoke<void>("copy_to_clipboard", { text });
+}
+
+export function updateTrayMenu(labels: {
+  open: string;
+  check: string;
+  quit: string;
+}): Promise<void> {
+  return invoke<void>("update_tray_menu", labels);
+}
+
+export function setTrayTooltip(text: string): Promise<void> {
+  return invoke<void>("set_tray_tooltip", { text });
+}
+
+export function setBackgroundChecks(enabled: boolean): Promise<void> {
+  return invoke<void>("set_background_checks", { enabled });
 }
 
 export function onEvent<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {

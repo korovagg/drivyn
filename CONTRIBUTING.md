@@ -17,7 +17,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-The app manifest requests administrator rights, so both `pnpm tauri dev` and the built exe show a UAC prompt. For development you can point the app at a scratch data directory:
+The app UI runs non-elevated (`asInvoker`); privileged operations (installing, restoring a backup, restarting) are delegated to an elevated helper, so a UAC prompt appears only for those actions. For development you can point the app at a scratch data directory:
 
 ```powershell
 $env:DRIVYN_DATA_DIR = "$env:TEMP\drivyn-dev"
@@ -37,8 +37,8 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib
 ```
 
-All testable logic lives in the `drivyn-core` crate: the Tauri binary embeds a
-`requireAdministrator` manifest, so its test harness cannot be started from a normal shell.
+All testable logic lives in the `drivyn-core` crate; the Tauri shell is a thin adapter around it
+(commands, elevated helper transport, tray).
 
 Live tests (real WMI, Windows Update, vendor endpoints) are ignored by default:
 

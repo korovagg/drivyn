@@ -32,7 +32,7 @@ pub enum ItemAction {
     },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedItem {
     pub item: UpdateItem,
     pub action: ItemAction,

@@ -142,6 +142,7 @@
     "language": "Language",
     "languageAuto": "Auto (system language)",
     "autoScan": "Check for updates when Drivyn starts",
+    "backgroundChecks": "Check for updates in the background",
     "ignoredTitle": "Ignored updates",
     "ignoredEmpty": "No ignored updates.",
     "showAgain": "Show again",
@@ -167,6 +168,16 @@
     "loading": "Loading…",
     "empty": "No updates have been installed yet.",
     "refresh": "Refresh"
+  },
+  "tray": {
+    "open": "Open Drivyn",
+    "check": "Check for updates",
+    "quit": "Quit Drivyn",
+    "tooltipUpdates": "Drivyn — updates: {{count}}",
+    "tooltipUpToDate": "Drivyn — up to date"
+  },
+  "notifications": {
+    "updatesFound": "Updates available: {{count}}"
   },
   "errors": {
     "details": "Details",
@@ -208,6 +219,8 @@
     "restore_point_failed": "A System Restore point could not be created.",
     "open_url_blocked": "This link is not allowed.",
     "reboot_failed": "Could not restart the PC.",
+    "elevation_cancelled": "Administrator approval is required to continue.",
+    "helper_unavailable": "The privileged helper could not be started.",
     "io_failed": "A file operation failed."
   }
 }

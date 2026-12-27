@@ -49,6 +49,8 @@ pub enum ErrorCode {
     RestorePointFailed,
     OpenUrlBlocked,
     RebootFailed,
+    ElevationCancelled,
+    HelperUnavailable,
     IoFailed,
 }
 

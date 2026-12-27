@@ -1165,3 +1165,8 @@ input[type="checkbox"]:disabled {
   gap: 6px;
   flex: none;
 }
+
+.setting-toggle-spaced {
+  margin-top: 8px;
+}
+

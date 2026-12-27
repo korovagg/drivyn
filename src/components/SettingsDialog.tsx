@@ -10,10 +10,12 @@ interface SettingsDialogProps {
   theme: ThemeSetting;
   language: LanguageSetting;
   autoScan: boolean;
+  backgroundChecks: boolean;
   ignoredUpdates: IgnoredUpdate[];
   onThemeChange: (theme: ThemeSetting) => void;
   onLanguageChange: (language: LanguageSetting) => void;
   onAutoScanChange: (enabled: boolean) => void;
+  onBackgroundChecksChange: (enabled: boolean) => void;
   onRestoreIgnored: (entry: IgnoredUpdate) => void;
   onClearIgnored: () => void;
   onClose: () => void;
@@ -27,10 +29,12 @@ export function SettingsDialog({
   theme,
   language,
   autoScan,
+  backgroundChecks,
   ignoredUpdates,
   onThemeChange,
   onLanguageChange,
   onAutoScanChange,
+  onBackgroundChecksChange,
   onRestoreIgnored,
   onClearIgnored,
   onClose,
@@ -133,6 +137,14 @@ export function SettingsDialog({
               onChange={(event) => onAutoScanChange(event.target.checked)}
             />
             <span>{t("settings.autoScan")}</span>
+          </label>
+          <label className="setting-toggle setting-toggle-spaced">
+            <input
+              type="checkbox"
+              checked={backgroundChecks}
+              onChange={(event) => onBackgroundChecksChange(event.target.checked)}
+            />
+            <span>{t("settings.backgroundChecks")}</span>
           </label>
         </section>
 

@@ -99,7 +99,7 @@ pub enum ItemStatus {
     Skipped,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemResult {
     pub id: String,
@@ -108,7 +108,7 @@ pub struct ItemResult {
 }
 
 /// Result of the safety step that precedes driver installs.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SafetyReport {
     /// Directory with the exported driver packages (`pnputil /export-driver`), if the backup succeeded.
@@ -119,7 +119,7 @@ pub struct SafetyReport {
     pub restore_point_error: Option<AppError>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InstallSummary {
     pub results: Vec<ItemResult>,
@@ -143,7 +143,7 @@ pub struct ScanProgress {
     pub error: Option<AppError>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JobPhase {
     Preparing,
@@ -155,7 +155,7 @@ pub enum JobPhase {
     Skipped,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct JobProgress {
     pub id: String,

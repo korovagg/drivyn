@@ -6,11 +6,13 @@
 - Drivers: Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
 - Programs: everything `winget` can upgrade.
 - Lists available updates and what is already up to date (installed vs. latest version), with search and sortable columns.
-- Checks for updates when Drivyn starts (can be turned off in Settings).
+- Checks for updates when Drivyn starts (can be turned off in Settings) and periodically in the background (tray icon).
+- Closing the window keeps Drivyn in the notification area; background checks show a Windows notification when updates are found.
+- Runs without administrator rights: the UI starts normally, and a UAC prompt appears only for privileged actions (installing updates, restoring a driver backup, restarting).
 - Shows a restart banner when an installed update reports that Windows needs a restart.
 - Driver export with `pnputil` and a best-effort System Restore point; SHA-1 (when published) and Authenticode checks before a vendor installer runs; downloads only from allowlisted vendor hosts.
 - Retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
-- Settings dialog: theme (System / Light / Dark), language (Auto / English / Русский), startup checks and ignored updates — stored locally.
+- Settings dialog: theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks, ignored updates — stored locally.
 - English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English). No telemetry.
 
 ## Download
@@ -18,7 +20,7 @@
 - **GitHub Releases** (recommended): download `Drivyn_<version>_x64-setup.exe` from the [latest release](https://github.com/korovagg/drivyn/releases/latest) and run it.
 - **winget**: `winget install Korowin.Drivyn` (the package manifest is in review at [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904)).
 
-The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` for all users, so the installer and the app ask for administrator rights (UAC). Driver and machine-wide program updates need elevation.
+The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` for all users, so the installer asks for administrator rights (UAC). The app itself runs as a normal user; when you install updates, restore a driver backup or restart the PC, a short-lived helper asks for elevation (UAC).
 
 > **SmartScreen:** the installers are not Authenticode-signed yet, so Windows SmartScreen may show “Windows protected your PC” when you run one. Choose **More info → Run anyway**.
 
@@ -113,6 +115,7 @@ Not tested yet:
 - NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
 - the installed-version check after a real AMD update (covered by unit tests only; no newer AMD update was available on the test machine);
 - restoring drivers from a backup (covered by unit tests only; restore was not executed against real hardware);
+- the elevated helper (UAC prompt) and tray/background flow end-to-end: the non-elevated UI, helper protocol, tray and timer are compile- and unit-tested, but a real install/restore through the elevated helper still needs a manual check;
 - other hardware, ARM64 and WSUS/group-policy environments;
 - `winget install Korowin.Drivyn` (the manifest is still in review).
 
@@ -124,7 +127,7 @@ Prerequisites: Windows 10/11 x64, [Node.js](https://nodejs.org) 26 LTS+, [pnpm](
 
 ```powershell
 pnpm install
-pnpm tauri dev      # run the app (asks for administrator rights because of the manifest)
+pnpm tauri dev      # run the app (UAC appears only when installing/restoring/restarting)
 pnpm check          # i18n key parity and version consistency
 pnpm typecheck
 pnpm test           # frontend unit tests (vitest)
@@ -137,8 +140,9 @@ cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib   # all unit test
 pnpm tauri build    # NSIS installer in src-tauri/target/release/bundle/nsis/
 ```
 
-The Tauri binary embeds a `requireAdministrator` manifest, so its own test harness cannot run from a
-normal shell; every piece of logic is therefore in the `drivyn-core` crate and tested there.
+The app manifest is `asInvoker`: the UI runs as a normal user and privileged operations are
+delegated to an elevated helper (the same executable started with `--helper`). All logic that can
+be tested without elevation lives in the `drivyn-core` crate and is unit-tested there.
 
 Release builds produce updater artifacts and therefore need the updater signing key:
 

@@ -38,6 +38,7 @@ Out of scope:
 
 - Downloads use HTTPS only and every host (including each redirect hop) must be on the adapter's allowlist.
 - Vendor installers are checked against the vendor's SHA-1 (when published) and must carry a valid Authenticode signature whose `CN` or `O` attribute exactly equals the expected vendor's legal name (`NVIDIA Corporation`, `Advanced Micro Devices, Inc.` / `Advanced Micro Devices`, `Intel Corporation`); substring matches are rejected.
+- The UI runs without administrator rights. Privileged actions (installing updates, restoring a driver backup, restarting) are executed by a short-lived elevated helper started through UAC over a random named pipe.
 - Windows Update drivers are downloaded and installed by the Windows Update Agent, not by Drivyn.
 - Self-updates are verified by the Tauri updater with the minisign public key embedded in the app.
 - Drivers are exported and a System Restore point is attempted before driver installs.

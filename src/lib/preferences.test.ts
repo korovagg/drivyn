@@ -5,6 +5,7 @@ import {
   ignoredKey,
   isUpdateIgnored,
   normalizeAutoScan,
+  normalizeBackgroundChecks,
   parseIgnoredUpdates,
   removeIgnoredUpdate,
 } from "./preferences";
@@ -16,6 +17,12 @@ describe("startup scan setting", () => {
     expect(normalizeAutoScan("on")).toBe(true);
     expect(normalizeAutoScan("whatever")).toBe(true);
     expect(normalizeAutoScan("off")).toBe(false);
+  });
+
+  it("background checks default to on and only an explicit off disables them", () => {
+    expect(normalizeBackgroundChecks(null)).toBe(true);
+    expect(normalizeBackgroundChecks("on")).toBe(true);
+    expect(normalizeBackgroundChecks("off")).toBe(false);
   });
 });
 
