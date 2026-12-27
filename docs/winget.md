@@ -23,26 +23,21 @@ Keep the winget `Scope: machine` in sync with `bundle.windows.nsis.installMode =
    Korowin.Drivyn.locale.en-US.yaml
    ```
 
-3. Validate the manifest locally (Windows Package Manager client required):
+3. Submit a pull request to [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs)
+   (Windows Package Manager client required):
 
    ```powershell
-   winget install Microsoft.WingetCreate
-   wingetcreate validate .\manifests\k\Korowin\Drivyn\<version>\
-   ```
-
-   With the three YAML files in one folder, `wingetcreate validate <folder>` is enough. Fix any
-   schema errors it reports (all three files share one `ManifestVersion`; bump them together if
-   `wingetcreate` targets a newer schema).
-
-4. Submit a pull request to [`microsoft/winget-pkgs`](https://github.com/microsoft/winget-pkgs):
-
-   ```powershell
+   winget install Microsoft.WingetCreate   # if wingetcreate is not installed yet
    wingetcreate submit .\manifests\k\Korowin\Drivyn\<version>\
    ```
 
-   or with [Komac](https://github.com/russellbanks/Komac): `komac update Korowin.Drivyn --version <version> --urls <installer url> --submit`.
+   `wingetcreate` has no separate local validation command: `submit` checks the manifest before
+   opening the PR, and the winget-pkgs validation pipeline checks it again. All three files share
+   one `ManifestVersion`; bump them together if `wingetcreate` targets a newer schema.
 
-5. Verify on a clean machine:
+   Alternatively, with [Komac](https://github.com/russellbanks/Komac): `komac update Korowin.Drivyn --version <version> --urls <installer url> --submit`.
+
+4. Verify on a clean machine:
 
    ```powershell
    winget install Korowin.Drivyn
