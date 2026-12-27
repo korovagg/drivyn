@@ -104,6 +104,17 @@ pub fn relevant_sources(hw: &Hardware) -> Vec<Source> {
     sources
 }
 
+/// Reads the currently installed version of a vendor item that can be checked from the registry
+/// after its installer finished (AMD chipset and Adrenalin; the same values the scan compares
+/// with). `None` for items without a post-install check.
+pub fn installed_version_for_item(item_id: &str) -> Option<String> {
+    match item_id {
+        "amd:chipset" => amd::installed_chipset_version(),
+        "amd:gpu" => amd::installed_adrenalin_version(),
+        _ => None,
+    }
+}
+
 /// Download host allowlist of a vendor adapter.
 pub fn allowed_hosts(vendor: Vendor) -> &'static [&'static str] {
     match vendor {
@@ -137,4 +148,25 @@ pub async fn check_all(hw: &Hardware, http: &Http) -> Vec<(Source, AppResult<Ven
         ));
     }
     results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn post_install_check_is_only_defined_for_amd_items() {
+        assert_eq!(installed_version_for_item("nvidia:gpu"), None);
+        assert_eq!(installed_version_for_item("intel:932855"), None);
+        assert_eq!(installed_version_for_item("amd:gpu"), {
+            #[cfg(windows)]
+            {
+                amd::installed_adrenalin_version()
+            }
+            #[cfg(not(windows))]
+            {
+                None
+            }
+        });
+    }
 }

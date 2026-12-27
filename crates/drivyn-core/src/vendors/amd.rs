@@ -437,17 +437,24 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     #[ignore = "queries live amd.com and reads the host registry"]
-    async fn live_check_finds_chipset_update_on_this_machine() {
+    async fn live_check_reports_chipset_state_on_this_machine() {
         let hw = crate::hardware::detect().expect("WMI");
         let http = Http::new().expect("http");
         let check = check(&hw, &http).await.expect("amd check should succeed");
         eprintln!("amd live offers: {:?}", check.offers);
-        let chipset = check
-            .offers
-            .iter()
-            .find(|offer| offer.id == "amd:chipset")
-            .expect("expected a chipset offer");
-        // This development machine is a Ryzen 5 5600 (AM4): the details link must point to the AM4 page.
-        assert_eq!(chipset.details_url.as_deref(), Some(AM4_CHIPSET_PAGE_URL));
+        eprintln!("amd live up to date: {:?}", check.up_to_date);
+        if let Some(chipset) = check.offers.iter().find(|offer| offer.id == "amd:chipset") {
+            // This development machine is a Ryzen 5 5600 (AM4): the details link must point to the AM4 page.
+            assert_eq!(chipset.details_url.as_deref(), Some(AM4_CHIPSET_PAGE_URL));
+        } else {
+            // After installing 8.11.26.148 the chipset package is already current.
+            assert!(
+                check
+                    .up_to_date
+                    .iter()
+                    .any(|item| item.name == "AMD Chipset Software"),
+                "chipset must be either offered or listed as up to date"
+            );
+        }
     }
 }

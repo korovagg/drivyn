@@ -465,19 +465,54 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
             let on_line = move |line: String| {
                 let _ = app_lines.emit(EVENT_LOG_LINE, format!("[installer] {line}"));
             };
-            let outcome = install::run_installer(&dest, silent_args.as_deref(), &on_line).await;
+            let run = match install::run_installer(&dest, silent_args.as_deref(), &on_line).await {
+                Ok(run) => run,
+                Err(err) => {
+                    remove_quietly(&dest);
+                    return Err(ItemFailure::failed(err));
+                }
+            };
             remove_quietly(&dest);
-            match outcome {
-                Ok(outcome) => {
+            if run.waited_for_children {
+                emit_log(
+                    app,
+                    &format!(
+                        "installer: launcher exited (code {}); waited for the installer process it started",
+                        run.exit_code
+                    ),
+                );
+            }
+            let installed_after = vendors::installed_version_for_item(&id);
+            if let Some(installed) = &installed_after {
+                emit_log(
+                    app,
+                    &format!("installed version after installer: {installed}"),
+                );
+            }
+            match install::resolve_installer_run(
+                &run,
+                &cached.item.available_version,
+                installed_after.as_deref(),
+            ) {
+                Ok(verdict) => {
+                    if verdict.verified_after_failure {
+                        emit_log(
+                            app,
+                            &format!(
+                                "verified: {} {} is now installed",
+                                cached.item.name, cached.item.available_version
+                            ),
+                        );
+                    }
                     emit_log(
                         app,
                         &format!(
                             "installer finished (restart required: {})",
-                            outcome.reboot_required
+                            verdict.reboot_required
                         ),
                     );
                     Ok(ItemOutcome {
-                        reboot_required: outcome.reboot_required,
+                        reboot_required: verdict.reboot_required,
                     })
                 }
                 Err(err) => Err(ItemFailure::failed(err)),

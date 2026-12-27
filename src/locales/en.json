@@ -165,6 +165,7 @@
     "installer_failed": "The installer failed (exit code {{code}}).",
     "installer_timed_out": "The installer did not finish in time. Close its window and try again.",
     "installer_spawn_failed": "The installer could not be started.",
+    "update_not_applied": "The installer finished, but the update was not applied (installed version: {{installed}}, expected: {{available}}).",
     "pnputil_failed": "Drivers could not be backed up, so driver updates were skipped.",
     "restore_point_failed": "A System Restore point could not be created.",
     "open_url_blocked": "This link is not allowed.",

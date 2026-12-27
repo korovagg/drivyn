@@ -433,6 +433,19 @@ User tried 0.1.0 (settings dialog, AMD chipset update) and asked for four change
 
 Version bumped to **0.1.1** in the four files (locks updated). Checks before the release: `cargo fmt`/`clippy -D warnings` clean both crates; `drivyn-core`: **99 passed, 0 failed, 10 ignored**; live referer test passed; `pnpm check` (134 keys), `pnpm typecheck`, `pnpm test` (23), `pnpm build` OK.
 
+## 17. AMD chipset installer exit code 2 → 0.1.2 (2026-12-27)
+
+User installed **AMD Chipset Software 8.11.26.148** through Drivyn 0.1.1 (installed app in `D:\Program Files\Drivyn`): the AMD wizard ran and installed fine, but Drivyn showed a failure “Установщик завершился с ошибкой (код 2)”. Log: launch 16:14:04, launcher exit code 2 at 16:14:27; the MSI install ran 16:15:12–16:16:01 and the summary was written 16:16:14; registry shows `AMD Chipset Software` and `AMD_Chipset_Drivers` at 8.11.26.148. The safety step of 0.1.1 worked: export `D:\Program Files\Drivyn\driver-backups\20261227-181332` (79 packages) + restore point created.
+
+**Root cause** (extracted `[NSIS].nsi` from the downloadable `amd_chipset_software_8.11.26.148.exe`): the installer is an NSIS wrapper. It extracts the Qt Installer Framework payload, starts the real GUI installer without waiting (`Exec "$INSTDIR\QT_Dependencies\setup.exe"`, window “AMD Chipset Software Installer”), focuses it, and quits — observed exit code **2** while the Qt installer keeps working for ~2 minutes. Drivyn waited only for the wrapper and treated code 2 as failure.
+
+**Fix (0.1.2):**
+- `install.rs`: `run_installer` assigns the spawned installer to a Windows Job Object (`Win32_System_JobObjects` + `Win32_Security` features added); children inherit the job. After the launched process exits, Drivyn polls `JobObjectBasicAccountingInformation.ActiveProcesses` until the whole tree finished; on timeout `TerminateJobObject` kills the tree. Returns `InstallerRun { exit_code, waited_for_children, output_tail }`. `resolve_installer_run(run, available_version, installed_after)`: failed launcher + version satisfied → success (`verified_after_failure`); exit 0/3010/1641 but version unchanged → `UpdateNotApplied`; waited + failed + version unchanged → `UpdateNotApplied` (params `installed`/`available`, detail has launcher code); no post-install check (NVIDIA/Intel) → exit code as before. Removed `AppError::detail_mut`.
+- New `ErrorCode::UpdateNotApplied` + `errors.update_not_applied` (EN/RU, 135 i18n keys); `version::satisfies_version(installed, available)`.
+- `vendors::installed_version_for_item("amd:chipset" | "amd:gpu")` re-reads the registry after the installer; `commands.rs` logs `installer: launcher exited (code 2); waited for the installer process it started`, `installed version after installer: X`, `verified: AMD Chipset Software 8.11.26.148 is now installed`.
+- `docs/amd-pages.md` documents the NSIS launcher; the live AMD check test now accepts an offer or the up-to-date entry (machine has 8.11.26.148).
+- Tests: **106 passed, 0 failed, 10 ignored**. New: `waits_for_installer_processes_started_by_a_launcher` (Windows test: PowerShell script starts a hidden `ping -n 4` via `Start-Process` and exits 2; asserts `waited_for_children` and elapsed ≥ 1.5 s), 4 `resolve_installer_run` tests, `satisfies_version`. The fix was verified by that synthetic wrapper test; the AMD package was not reinstalled on 0.1.2 because the chipset is already current.
+
 ## 15. Release 0.1.0 (2026-12-27)
 
 - `git init` → first commit `4cac82a`; GitHub repo **github.com/korovagg/drivyn** created public via `gh` (issues/PR templates, topics, MIT). CI (`ci.yml`) passed on `main` (4m39s).

@@ -84,6 +84,25 @@ driver revision.
 The chipset offer is shown when the machine looks like an AMD platform (AMD CPU or an AMD PnP device)
 and an installed chipset package version is found. The chipset installer is started without arguments.
 
+## Chipset installer launcher (exit code 2)
+
+`amd_chipset_software_<version>.exe` is an NSIS wrapper (`7z e ... "[NSIS].nsi"` exposes the
+script). In the interactive path it extracts the Qt Installer Framework payload, starts the real
+GUI installer without waiting (`Exec "$INSTDIR\QT_Dependencies\setup.exe"`, window title “AMD
+Chipset Software Installer”), focuses that window and quits. In the 0.1.1 run on 2026-12-27 the
+launched process exited with code **2** about 23 s after start, while the Qt installer kept running
+for another ~2 minutes and installed `8.11.26.148` successfully (MSI log status 0, uninstall entry
+`AMD Chipset Software` 8.11.26.148, `AMD_Chipset_Drivers` 8.11.26.148).
+
+The Qt installer and the processes it starts stay in the Windows job object that Drivyn assigns to
+the launched installer (the wrapper is elevated together with Drivyn and does not break away).
+Drivyn therefore waits until the whole installer process tree has finished (for every vendor
+installer), then re-reads `installed_chipset_version()` and compares it with the offered version:
+a satisfying version turns the non-zero launcher exit code into success; an unchanged version
+reports `UpdateNotApplied` with `installed`/`available` params (e.g. a cancelled wizard). The same
+version check applies to `amd:gpu` via `installed_adrenalin_version()`; NVIDIA and Intel items have
+no registry post-install check and rely on the installer exit code.
+
 ## Limitations
 
 - HTML scraping is fragile by nature: a redesign of amd.com breaks parsing. The adapter then returns
@@ -95,5 +114,6 @@ and an installed chipset package version is found. The chipset installer is star
   tests. The chipset path was verified live on a Ryzen machine: installed package `7.09.23.2230`
   (read from the uninstall entry) vs. `8.11.26.148` on the chipset page produced the expected
   `amd:chipset` offer with the `drivers.amd.com` download URL.
-- The interactive chipset installer was not launched during development (no AMD driver install was
-  performed on the development machine).
+- The interactive chipset installer was executed through Drivyn 0.1.1 (2026-12-27) and installed
+  8.11.26.148; the 0.1.2 launcher-wait fix was verified with a synthetic wrapper test, not by a
+  second AMD package install (the package was already current).

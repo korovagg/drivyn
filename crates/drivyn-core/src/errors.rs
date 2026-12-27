@@ -42,6 +42,7 @@ pub enum ErrorCode {
     InstallerFailed,
     InstallerTimedOut,
     InstallerSpawnFailed,
+    UpdateNotApplied,
     PnputilFailed,
     RestorePointFailed,
     OpenUrlBlocked,
@@ -85,13 +86,6 @@ impl AppError {
     pub fn param(mut self, key: &str, value: impl Into<String>) -> Self {
         self.params.insert(key.to_string(), value.into());
         self
-    }
-
-    pub fn detail_mut(&mut self, detail: impl Into<String>) {
-        let detail = detail.into();
-        if !detail.trim().is_empty() {
-            self.detail = Some(detail);
-        }
     }
 }
 

@@ -12,6 +12,7 @@ use tokio::process::Command;
 use crate::decode;
 use crate::errors::{AppError, AppResult, ErrorCode};
 use crate::hardware::Vendor;
+use crate::version::satisfies_version;
 
 pub const INSTALLER_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 pub const ERROR_SUCCESS_REBOOT_REQUIRED: i32 = 3010;
@@ -274,9 +275,26 @@ pub async fn verify_authenticode(path: &Path, vendor: Vendor) -> AppResult<Signa
     Ok(info)
 }
 
+/// Result of the installer executable finishing, after any processes it started also exited.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallerRun {
+    /// Exit code of the executable Drivyn started directly.
+    pub exit_code: i32,
+    /// True when processes started by the installer were still running after the launched
+    /// executable exited and Drivyn waited for them. AMD's chipset installer is an NSIS wrapper
+    /// that `Exec`s the real Qt installer and exits with code 2 while the real installer keeps
+    /// running in the window it opened.
+    pub waited_for_children: bool,
+    /// Last stdout/stderr lines of the installer, for failure details.
+    pub output_tail: String,
+}
+
+/// Outcome of a vendor installer after the optional post-install version check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct InstallerOutcome {
+pub struct InstallerVerdict {
     pub reboot_required: bool,
+    /// The launcher exit code was a failure code, but the update is confirmed to be installed.
+    pub verified_after_failure: bool,
 }
 
 /// Maps installer exit codes: `Some(reboot_required)` for success, `None` for failure.
@@ -285,6 +303,92 @@ pub fn installer_exit_success(code: i32) -> Option<bool> {
         0 => Some(false),
         ERROR_SUCCESS_REBOOT_REQUIRED | ERROR_SUCCESS_REBOOT_INITIATED => Some(true),
         _ => None,
+    }
+}
+
+impl InstallerRun {
+    /// Meaning of the direct exit code (`Some(reboot_required)` for success codes).
+    pub fn direct_success(&self) -> Option<bool> {
+        installer_exit_success(self.exit_code)
+    }
+
+    /// The `InstallerFailed` error describing the direct exit code and captured output.
+    pub fn failure_error(&self) -> AppError {
+        let suffix = if self.output_tail.is_empty() {
+            String::new()
+        } else {
+            format!(": {}", self.output_tail)
+        };
+        AppError::with_detail(
+            ErrorCode::InstallerFailed,
+            format!(
+                "exit code {} (0x{:08X}){suffix}",
+                self.exit_code, self.exit_code as u32
+            ),
+        )
+        .param("code", self.exit_code.to_string())
+    }
+}
+
+fn update_not_applied_error(
+    run: &InstallerRun,
+    available_version: &str,
+    installed_after: Option<&str>,
+) -> AppError {
+    let installed = installed_after.unwrap_or("unknown");
+    AppError::with_detail(
+        ErrorCode::UpdateNotApplied,
+        format!(
+            "installed version is {installed}, expected {available_version} (launcher exit code {})",
+            run.exit_code
+        ),
+    )
+    .param("installed", installed)
+    .param("available", available_version)
+}
+
+/// Decides whether a vendor installer succeeded. `installed_after` is the version read from the
+/// system after the installer finished (post-install check for AMD items) and `available_version`
+/// is the offered version:
+/// * `Some(installed)` that satisfies `available_version` → success, even when the launcher exit
+///   code was a failure code (AMD's NSIS wrapper starts the Qt installer and exits with code 2);
+/// * `Some(installed)` older than `available_version` → [`ErrorCode::UpdateNotApplied`] (the
+///   wizard was cancelled or the installer finished without applying the update);
+/// * `None` (no post-install check) → the exit code alone decides, as before.
+pub fn resolve_installer_run(
+    run: &InstallerRun,
+    available_version: &str,
+    installed_after: Option<&str>,
+) -> Result<InstallerVerdict, AppError> {
+    let applied = installed_after.map(|installed| satisfies_version(installed, available_version));
+    match run.direct_success() {
+        Some(reboot_required) => match applied {
+            Some(false) => Err(update_not_applied_error(
+                run,
+                available_version,
+                installed_after,
+            )),
+            _ => Ok(InstallerVerdict {
+                reboot_required,
+                verified_after_failure: false,
+            }),
+        },
+        None => {
+            if applied == Some(true) {
+                Ok(InstallerVerdict {
+                    reboot_required: false,
+                    verified_after_failure: true,
+                })
+            } else if run.waited_for_children && applied == Some(false) {
+                Err(update_not_applied_error(
+                    run,
+                    available_version,
+                    installed_after,
+                ))
+            } else {
+                Err(run.failure_error())
+            }
+        }
     }
 }
 
@@ -335,13 +439,95 @@ async fn pump_lines<R: AsyncRead + Unpin>(
     }
 }
 
+/// Windows job object that tracks the installer and every process it starts (children inherit
+/// the job). This lets Drivyn wait for the real installer when the launcher that was started
+/// exits early, and lets it terminate the whole installer tree on timeout.
+#[cfg(windows)]
+mod job {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+        QueryInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    };
+
+    pub struct JobObject {
+        handle: HANDLE,
+    }
+
+    // The handle is a Win32 kernel handle; all methods are thread-safe kernel calls.
+    unsafe impl Send for JobObject {}
+    unsafe impl Sync for JobObject {}
+
+    impl JobObject {
+        pub fn new() -> Option<Self> {
+            let handle = unsafe { CreateJobObjectW(None, PCWSTR::null()) }.ok()?;
+            Some(Self { handle })
+        }
+
+        pub fn assign(&self, process: HANDLE) -> bool {
+            unsafe { AssignProcessToJobObject(self.handle, process) }.is_ok()
+        }
+
+        pub fn active_processes(&self) -> Option<u32> {
+            let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+            unsafe {
+                QueryInformationJobObject(
+                    Some(self.handle),
+                    JobObjectBasicAccountingInformation,
+                    &mut info as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION as *mut c_void,
+                    size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
+                    None,
+                )
+            }
+            .ok()?;
+            Some(info.ActiveProcesses)
+        }
+
+        pub fn terminate(&self) {
+            let _ = unsafe { TerminateJobObject(self.handle, 1) };
+        }
+    }
+
+    impl Drop for JobObject {
+        fn drop(&mut self) {
+            let _ = unsafe { CloseHandle(self.handle) };
+        }
+    }
+}
+
+#[cfg(windows)]
+fn attach_job(child: &tokio::process::Child) -> Option<job::JobObject> {
+    use windows::Win32::Foundation::HANDLE;
+
+    let job = job::JobObject::new()?;
+    let Some(raw) = child.raw_handle() else {
+        tracing::warn!(target: "installer", "cannot track installer processes: no process handle");
+        return None;
+    };
+    if job.assign(HANDLE(raw)) {
+        Some(job)
+    } else {
+        tracing::warn!(
+            target: "installer",
+            "cannot track installer processes: AssignProcessToJobObject failed"
+        );
+        None
+    }
+}
+
 /// Runs a downloaded installer with optional silent arguments (none = vendor wizard).
-/// Stdout/stderr lines are forwarded to the log and `on_line`.
+/// Stdout/stderr lines are forwarded to the log and `on_line`. The returned [`InstallerRun`]
+/// describes the exit code and whether processes the installer started outlived it and were
+/// awaited; the caller decides success from that (see [`resolve_installer_run`]).
 pub async fn run_installer(
     path: &Path,
     args: Option<&[String]>,
     on_line: &(dyn Fn(String) + Send + Sync),
-) -> AppResult<InstallerOutcome> {
+) -> AppResult<InstallerRun> {
     if !path.is_file() {
         return Err(AppError::with_detail(
             ErrorCode::InstallerSpawnFailed,
@@ -364,6 +550,8 @@ pub async fn run_installer(
             format!("cannot start {}: {err}", path.display()),
         )
     })?;
+    #[cfg(windows)]
+    let job = attach_job(&child);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let collected = Arc::new(Mutex::new(Vec::new()));
@@ -374,53 +562,56 @@ pub async fn run_installer(
             pump_lines(stderr, on_line, collected.clone()),
             child.wait()
         );
-        status
+        let mut waited_for_children = false;
+        #[cfg(windows)]
+        if let (Some(job), Ok(_)) = (job.as_ref(), &status) {
+            // The launcher may have started the real installer and exited (AMD's NSIS wrapper
+            // does this): wait until every process it started has finished as well.
+            if let Some(active) = job.active_processes() {
+                if active > 0 {
+                    waited_for_children = true;
+                    tracing::info!(
+                        target: "installer",
+                        "launcher exited; waiting for {active} installer process(es) it started"
+                    );
+                    loop {
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                        if matches!(job.active_processes(), Some(0) | None) {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        (status, waited_for_children)
     })
     .await;
 
     match result {
         Err(_) => {
+            #[cfg(windows)]
+            if let Some(job) = job.as_ref() {
+                job.terminate();
+            }
             let _ = child.kill().await;
             Err(AppError::with_detail(
                 ErrorCode::InstallerTimedOut,
                 "installer timed out",
             ))
         }
-        Ok(Err(err)) => Err(AppError::with_detail(
+        Ok((Err(err), _)) => Err(AppError::with_detail(
             ErrorCode::InstallerSpawnFailed,
             format!("waiting for installer failed: {err}"),
         )),
-        Ok(Ok(status)) => match status.code() {
-            Some(code) => match installer_exit_success(code) {
-                Some(reboot_required) => Ok(InstallerOutcome { reboot_required }),
-                None => {
-                    let lines = collected.lock().map(|g| g.clone()).unwrap_or_default();
-                    let output_tail = tail(&lines, OUTPUT_TAIL_CHARS);
-                    let mut err = AppError::with_detail(
-                        ErrorCode::InstallerFailed,
-                        format!(
-                            "installer exited with code {code} (0x{:08X}){}",
-                            code as u32,
-                            if output_tail.is_empty() {
-                                String::new()
-                            } else {
-                                format!(": {output_tail}")
-                            }
-                        ),
-                    )
-                    .param("code", code.to_string());
-                    err.detail_mut(format!(
-                        "exit code {code} (0x{:08X}){}",
-                        code as u32,
-                        if output_tail.is_empty() {
-                            String::new()
-                        } else {
-                            format!(": {output_tail}")
-                        }
-                    ));
-                    Err(err)
-                }
-            },
+        Ok((Ok(status), waited_for_children)) => match status.code() {
+            Some(exit_code) => {
+                let lines = collected.lock().map(|g| g.clone()).unwrap_or_default();
+                Ok(InstallerRun {
+                    exit_code,
+                    waited_for_children,
+                    output_tail: tail(&lines, OUTPUT_TAIL_CHARS),
+                })
+            }
             None => Err(AppError::with_detail(
                 ErrorCode::InstallerFailed,
                 "installer was terminated before it finished",
@@ -569,5 +760,133 @@ mod tests {
         assert_eq!(installer_exit_success(1641), Some(true));
         assert_eq!(installer_exit_success(1603), None);
         assert_eq!(installer_exit_success(-1), None);
+    }
+
+    fn run(exit_code: i32, waited_for_children: bool) -> InstallerRun {
+        InstallerRun {
+            exit_code,
+            waited_for_children,
+            output_tail: String::new(),
+        }
+    }
+
+    #[test]
+    fn failed_launcher_is_verified_by_the_installed_version() {
+        // AMD's NSIS wrapper starts the Qt installer and exits with code 2; the Qt installer
+        // then applies the update. The re-read installed version proves the success.
+        let launcher = run(2, true);
+        let verdict = resolve_installer_run(&launcher, "8.11.26.148", Some("8.11.26.148")).unwrap();
+        assert!(verdict.verified_after_failure);
+        assert!(!verdict.reboot_required);
+
+        // Even without job tracking the version check confirms a failed-looking exit code.
+        let verdict =
+            resolve_installer_run(&run(2, false), "8.11.26.148", Some("8.11.27.0")).unwrap();
+        assert!(verdict.verified_after_failure);
+    }
+
+    #[test]
+    fn launcher_failure_without_update_reports_not_applied_or_failed() {
+        let waited = InstallerRun {
+            output_tail: "detail".into(),
+            ..run(2, true)
+        };
+        let err = resolve_installer_run(&waited, "8.11.26.148", Some("7.09.23.2230")).unwrap_err();
+        assert_eq!(err.code, ErrorCode::UpdateNotApplied);
+        assert_eq!(
+            err.params.get("installed").map(String::as_str),
+            Some("7.09.23.2230")
+        );
+        assert_eq!(
+            err.params.get("available").map(String::as_str),
+            Some("8.11.26.148")
+        );
+        assert!(err.detail.as_deref().unwrap_or("").contains("exit code 2"));
+
+        // The launcher failed before starting the real installer: keep the exit-code error.
+        let direct = InstallerRun {
+            output_tail: "boom".into(),
+            ..run(2, false)
+        };
+        let err = resolve_installer_run(&direct, "8.11.26.148", Some("7.09.23.2230")).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InstallerFailed);
+        assert_eq!(err.params.get("code").map(String::as_str), Some("2"));
+        assert!(err.detail.as_deref().unwrap_or("").contains("boom"));
+    }
+
+    #[test]
+    fn successful_exit_code_still_requires_the_update_to_be_installed() {
+        let ok = run(0, false);
+        assert!(resolve_installer_run(&ok, "8.11.26.148", Some("8.11.26.148")).is_ok());
+        assert!(resolve_installer_run(&ok, "8.11.26.148", None).is_ok());
+        // A cancelled wizard can finish with code 0; the unchanged version reveals it.
+        let err = resolve_installer_run(&ok, "8.11.26.148", Some("7.09.23.2230")).unwrap_err();
+        assert_eq!(err.code, ErrorCode::UpdateNotApplied);
+
+        let verdict =
+            resolve_installer_run(&run(3010, false), "8.11.26.148", Some("8.11.26.148")).unwrap();
+        assert!(verdict.reboot_required);
+        assert!(!verdict.verified_after_failure);
+    }
+
+    #[test]
+    fn failure_without_post_install_check_uses_the_exit_code() {
+        let failed = InstallerRun {
+            output_tail: "fatal".into(),
+            ..run(1603, true)
+        };
+        let err = resolve_installer_run(&failed, "1.0", None).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InstallerFailed);
+        let detail = err.detail.as_deref().unwrap_or("");
+        assert!(detail.contains("exit code 1603"));
+        assert!(detail.contains("fatal"));
+
+        // Exit code 0 with no check (NVIDIA/Intel) still succeeds.
+        assert!(resolve_installer_run(&run(0, true), "1.0", None).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn waits_for_installer_processes_started_by_a_launcher() {
+        use std::time::Instant;
+
+        // Mimics AMD's NSIS wrapper: starts the "real installer" (a process it does not wait
+        // for) and exits immediately with code 2.
+        let dir = std::env::temp_dir().join(format!("drivyn-job-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("launcher.ps1");
+        std::fs::write(
+            &script,
+            "Start-Process -FilePath \"$env:SystemRoot\\System32\\PING.EXE\" -ArgumentList '-n','4','127.0.0.1' -WindowStyle Hidden\nexit 2\n",
+        )
+        .unwrap();
+        let powershell = std::path::PathBuf::from(
+            std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into()),
+        )
+        .join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        let args = vec![
+            "-NoProfile".to_string(),
+            "-NonInteractive".to_string(),
+            "-ExecutionPolicy".to_string(),
+            "Bypass".to_string(),
+            "-File".to_string(),
+            script.to_string_lossy().into_owned(),
+        ];
+        let started = Instant::now();
+        let outcome = run_installer(&powershell, Some(&args), &|_| {})
+            .await
+            .expect("launcher should finish");
+        let elapsed = started.elapsed();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(outcome.exit_code, 2);
+        assert!(
+            outcome.waited_for_children,
+            "should wait for the process started by the launcher"
+        );
+        assert!(
+            elapsed >= Duration::from_millis(1500),
+            "returned before the started process finished: {elapsed:?}"
+        );
     }
 }

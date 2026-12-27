@@ -42,6 +42,16 @@ pub fn is_newer(available: &str, installed: &str) -> bool {
     )
 }
 
+/// True when `installed` is the same as or newer than `available` (dotted numeric versions).
+/// Used to verify after an installer ran that the offered version is really in place;
+/// non-numeric values never satisfy the check.
+pub fn satisfies_version(installed: &str, available: &str) -> bool {
+    matches!(
+        compare_numeric(installed, available),
+        Some(Ordering::Equal | Ordering::Greater)
+    )
+}
+
 /// Parses sizes like `"895.77 MB"` (as returned by NVIDIA) into bytes.
 pub fn parse_decimal_size(text: &str) -> Option<u64> {
     let mut parts = text.split_whitespace();
@@ -95,6 +105,16 @@ mod tests {
     fn zero_pads_missing_components() {
         assert_eq!(compare_numeric("8.1", "8.1.0.0"), Some(Ordering::Equal));
         assert!(is_newer("8.1.0.1", "8.1"));
+    }
+
+    #[test]
+    fn installed_version_satisfies_the_offered_one() {
+        assert!(satisfies_version("8.11.26.148", "8.11.26.148"));
+        assert!(satisfies_version("8.11.26.149", "8.11.26.148"));
+        assert!(satisfies_version("8.11.26.148", "8.11"));
+        assert!(!satisfies_version("7.09.23.2230", "8.11.26.148"));
+        assert!(!satisfies_version("unknown", "8.11.26.148"));
+        assert!(!satisfies_version("8.11.26.148", "unknown"));
     }
 
     #[test]
