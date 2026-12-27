@@ -26,9 +26,10 @@
 - **Least privilege** — the UI runs without administrator rights; a UAC prompt appears only for privileged actions (installing updates, restoring a driver backup, restarting).
 - **Safety** — driver export with `pnputil`, a best-effort System Restore point, SHA-1 (when published) and Authenticode checks before a vendor installer runs, downloads only from allowlisted vendor hosts, and a restart banner when Windows needs a restart.
 - **After the update** — completed updates move to “Up to date” with a summary and a date; retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
-- **About window** — version, project links and developer contacts: Korowin / @korovagg, korowin.win.
+- **About window** — version, project links and developer contacts.
 - **Settings** — theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks (with interval), automatic Drivyn update checks, autostart/start minimized, and ignored updates — stored locally (autostart lives in the current user's Windows Run key).
-- **Privacy** — English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English). No telemetry.
+- **Languages** — English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English).
+- **Privacy** — no telemetry, analytics, crash reporting or accounts.
 
 ## Download
 
