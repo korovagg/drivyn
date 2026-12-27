@@ -1,0 +1,26 @@
+//! Core logic of Drivyn, independent of Tauri so it can be unit-tested without elevation.
+//!
+//! Modules:
+//! - [`wua`] — Windows Update Agent driver search/install;
+//! - [`winget`] — `winget` runner and table parser;
+//! - [`hardware`] — WMI device inventory;
+//! - [`vendors`] — NVIDIA, AMD and Intel adapters;
+//! - [`install`], [`safety`], [`reboot`] — download/verify/run installers, backups, restart detection;
+//! - [`model`], [`errors`], [`state`], [`paths`], [`log`], [`http`], [`version`], [`decode`] — shared plumbing.
+
+pub mod decode;
+pub mod devices;
+pub mod errors;
+pub mod hardware;
+pub mod http;
+pub mod install;
+pub mod log;
+pub mod model;
+pub mod paths;
+pub mod reboot;
+pub mod safety;
+pub mod state;
+pub mod vendors;
+pub mod version;
+pub mod winget;
+pub mod wua;

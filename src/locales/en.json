@@ -1,0 +1,176 @@
+{
+  "meta": { "locale": "en" },
+  "app": {
+    "name": "Drivyn",
+    "tagline": "Drivers and programs, up to date."
+  },
+  "actions": {
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "install": "Install selected",
+    "installing": "Installing…",
+    "restartNow": "Restart now",
+    "installAndRestart": "Install and restart",
+    "later": "Later",
+    "dismiss": "Dismiss",
+    "details": "Details",
+    "openReleases": "Open releases page"
+  },
+  "tabs": {
+    "drivers": "Drivers",
+    "software": "Software"
+  },
+  "status": {
+    "scanning": "Checking for updates…",
+    "selected": "Selected: {{count}}",
+    "found": "Updates found: {{count}}",
+    "upToDate": "Up to date: {{count}}",
+    "installing": "Installing updates…"
+  },
+  "table": {
+    "name": "Name",
+    "installed": "Installed",
+    "available": "Available",
+    "status": "Status",
+    "selectAll": "Select all updates in this tab",
+    "selectItem": "Select {{name}}",
+    "unknown": "Unknown",
+    "upToDate": "Up to date",
+    "upToDateSection": "Up to date · {{count}}"
+  },
+  "categories": {
+    "gpu": "Graphics",
+    "wifi": "Wi-Fi",
+    "bluetooth": "Bluetooth",
+    "chipset": "Chipset",
+    "network": "Network",
+    "audio": "Audio",
+    "media": "Media",
+    "camera": "Camera",
+    "usb": "USB",
+    "input": "Input devices",
+    "firmware": "Firmware",
+    "storage": "Storage",
+    "software": "Program",
+    "other": "Other"
+  },
+  "sources": {
+    "windows_update": "Windows Update",
+    "nvidia": "NVIDIA",
+    "amd": "AMD",
+    "intel": "Intel",
+    "winget": "winget"
+  },
+  "empty": {
+    "beforeTitle": "Check for updates",
+    "beforeHint": "Drivyn looks for driver updates from Windows Update, NVIDIA, AMD and Intel, and for program updates via winget.",
+    "driversTitle": "No driver updates",
+    "driversHint": "Drivyn checked Windows Update and your hardware vendors.",
+    "softwareTitle": "No program updates",
+    "softwareHint": "Drivyn asked winget for newer versions of your installed programs."
+  },
+  "scan": {
+    "checkingSource": "Checking {{source}}…",
+    "sourceErrorsTitle": "Some sources could not be checked",
+    "hardwareFailed": "Could not read the device list — vendor drivers were not checked."
+  },
+  "install": {
+    "phase": {
+      "preparing": "Preparing",
+      "downloading": "Downloading",
+      "verifying": "Verifying",
+      "installing": "Installing",
+      "done": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped"
+    },
+    "wingetUpdating": "Updating via winget…",
+    "vendorInstallerLaunched": "Finish the {{vendor}} installer in the window it opened. Drivyn continues when it closes."
+  },
+  "safety": {
+    "backupDone": "Drivers backed up to {{path}}",
+    "backupFailed": "Driver backup failed — driver updates were skipped.",
+    "restorePointDone": "System Restore point created.",
+    "restorePointFailed": "A System Restore point could not be created; the update continued."
+  },
+  "reboot": {
+    "required": "A restart is required to finish the update."
+  },
+  "updater": {
+    "available": "Drivyn {{version}} is available.",
+    "downloading": "Downloading Drivyn {{version}}… {{percent}}%",
+    "downloadingIndeterminate": "Downloading Drivyn {{version}}…",
+    "installing": "Installing the update…",
+    "upToDate": "Drivyn is up to date",
+    "checking": "Checking for app updates…",
+    "checkFailed": "Could not check for app updates."
+  },
+  "log": {
+    "show": "Show log",
+    "hide": "Hide log",
+    "empty": "Nothing logged yet."
+  },
+  "search": {
+    "placeholder": "Search by name or version…",
+    "clear": "Clear search",
+    "noResults": "Nothing matches your search",
+    "noResultsHint": "Try a different name, version or source — or clear the search."
+  },
+  "footer": {
+    "license": "MIT License",
+    "privacy": "Privacy",
+    "checkAppUpdates": "Check for app updates",
+    "version": "v{{version}}"
+  },
+  "settings": {
+    "open": "Settings",
+    "title": "Settings",
+    "close": "Close",
+    "theme": "Theme",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeHint": "System follows the Windows app theme (light or dark) and switches with it.",
+    "language": "Language",
+    "languageAuto": "Auto (system language)",
+    "languageHint": "Auto shows Russian when Windows is in Russian and English otherwise."
+  },
+  "errors": {
+    "details": "Details: {{detail}}",
+    "internal": "An internal error occurred.",
+    "invalid_request": "The request was empty or invalid.",
+    "job_already_running": "Another check or installation is already running. Wait for it to finish.",
+    "unknown_item": "This item is no longer available. Run a new check.",
+    "winget_not_found": "winget was not found on this PC. Install or update “App Installer” from Microsoft Store.",
+    "winget_spawn_failed": "Could not start winget.",
+    "winget_scan_failed": "winget could not list your installed programs.",
+    "winget_install_failed": "winget could not update this program (code {{code}}).",
+    "winget_package_in_use": "The program is running or its files are in use. Close it completely and try again.",
+    "winget_disk_full": "There is not enough free disk space to install the update.",
+    "winget_no_network": "No Internet connection: the installer could not be downloaded.",
+    "winget_blocked_by_policy": "The update is blocked by a system policy or Group Policy.",
+    "winget_reboot_before_install": "Windows needs a restart before this update can be installed. Restart the PC and try again.",
+    "winget_timeout": "winget did not finish the update in time. Check the network connection and try again.",
+    "wua_no_network": "Windows Update could not reach the update service. Check your Internet connection.",
+    "wua_service_disabled": "The Windows Update service is unavailable or disabled.",
+    "wua_search_failed": "Windows Update could not search for driver updates.",
+    "wua_download_failed": "Windows Update could not download the driver.",
+    "wua_install_failed": "Windows Update could not install the driver.",
+    "hardware_query_failed": "Could not read the device list of this PC.",
+    "vendor_unavailable": "Could not check {{source}}.",
+    "http_failed": "A network request failed.",
+    "download_failed": "The download failed.",
+    "download_too_large": "The server response was larger than expected.",
+    "url_not_allowed": "A link or download address was blocked for security reasons.",
+    "checksum_mismatch": "The downloaded file failed the checksum check and was not installed.",
+    "signature_invalid": "The downloaded installer is not validly signed by the expected vendor and was not run.",
+    "installer_failed": "The installer failed (exit code {{code}}).",
+    "installer_timed_out": "The installer did not finish in time. Close its window and try again.",
+    "installer_spawn_failed": "The installer could not be started.",
+    "pnputil_failed": "Drivers could not be backed up, so driver updates were skipped.",
+    "restore_point_failed": "A System Restore point could not be created.",
+    "open_url_blocked": "This link is not allowed.",
+    "reboot_failed": "Could not restart the PC.",
+    "io_failed": "A file operation failed."
+  }
+}

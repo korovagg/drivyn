@@ -1,0 +1,46 @@
+Name                                                           Id                                                                                   Version                   Available     Source
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Antigravity 2.42.0                                             Google.Antigravity                                                                   2.42.0                    2.43.1        winget
+App Installer                                                  Microsoft.AppInstaller                                                               1.30.319.0                              winget
+ASRRGBLED v2.0.223                                             ASRock.PolychromeRGB                                                                 2.0.223                                 winget
+Cloudflare One Client                                          Cloudflare.Warp                                                                      26.7.1376.0               26.9.4083.0   winget
+CrystalDiskInfo 9.9.2                                          CrystalDewWorld.CrystalDiskInfo                                                      9.9.2                     9.9.6         winget
+CrystalDiskMark 9.0.3                                          CrystalDewWorld.CrystalDiskMark                                                      9.0.3                     9.0.4         winget
+DirectX                                                        Microsoft.DirectX                                                                    9.29.1977.0                             winget
+DirectX                                                        Microsoft.DirectX                                                                    9.29.1977.0                             winget
+Eclipse Temurin JDK with Hotspot 21.0.12.1+1 (x64)             EclipseAdoptium.Temurin.21.JDK                                                       21.0.12.101               21.0.13.102   winget
+Eclipse Temurin JDK with Hotspot 25.0.4.1+1 (x64)              EclipseAdoptium.Temurin.25.JDK                                                       25.0.4.101                25.0.5.102    winget
+Eclipse Temurin JDK with Hotspot 8u504-b01 (x64)               EclipseAdoptium.Temurin.8.JDK                                                        8.0.504.1                 8.0.514.1     winget
+Epic Games Launcher                                            EpicGames.EpicGamesLauncher                                                          0.139.0                   1.3.210.0     winget
+Everything 1.4.1.1032 (x64)                                    voidtools.Everything                                                                 1.4.1.1032                              winget
+FACEIT Anti-Cheat                                              FACEITLTD.FACEITAC                                                                   2.1                                     winget
+FFmpeg                                                         Gyan.FFmpeg                                                                          9.0.1                     9.1           winget
+FxSound                                                        FxSound.FxSound                                                                      1.2.13.0                  1.2.18.0      winget
+GameSir Connect 1.16.5                                         GameSir.GameSirConnect                                                               1.16.5                                  winget
+Gemini                                                         Google.GeminiDesktop                                                                 1.29.3                                  winget
+Git                                                            Git.Git                                                                              2.55.0.5                  2.56.1.2      winget
+GitHub CLI                                                     GitHub.cli                                                                           2.103.0                   2.108.0       winget
+Google Chrome                                                  Google.Chrome.EXE                                                                    159.0.8154.113                          winget
+Google Drive                                                   Google.GoogleDrive                                                                   135.0.1.0                               winget
+IconViewer                                                     BotProductions.IconViewer                                                            3.2.147                                 winget
+Inkscape                                                       Inkscape.Inkscape                                                                    1.4.4                                   winget
+IntelliJ IDEA 2026.2.2                                         JetBrains.IntelliJIDEA                                                               2026.2.2                  2026.3.2      winget
+IObit Unlocker                                                 IObit.IObitUnlocker                                                                  1.3.0.12                                winget
+MCHOSE HUB                                                     MCHOSE.MCHOSEHUB                                                                     1.0.0                                   winget
+Microsoft .Net Native Runtime Package 2.2                      Microsoft.DotNet.Native.Runtime                                                      2.2.28604.0                             winget
+Microsoft .Net Native Runtime Package 2.2                      Microsoft.DotNet.Native.Runtime                                                      2.2.28604.0                             winget
+Microsoft GameInput                                            Microsoft.GameInput                                                                  4.0.306.0                 4.1.327       winget
+Microsoft Visual C++ 2008 Redistributable - x64 9.0.30729.6161 Microsoft.VCRedist.2008.x64                                                          9.0.30729.6161                          winget
+Microsoft Visual C++ 2008 Redistributable - x86 9.0.30729.6161 Microsoft.VCRedist.2008.x86                                                          9.0.30729.6161                          winget
+Microsoft Visual C++ 2010  x64 Redistributable - 10.0.40219    Microsoft.VCRedist.2010.x64                                                          10.0.40219                              winget
+Microsoft Visual C++ 2010  x86 Redistributable - 10.0.40219    Microsoft.VCRedist.2010.x86                                                          10.0.40219                              winget
+Microsoft Visual C++ 2012 Redistributable (x64) - 11.0.61030   Microsoft.VCRedist.2012.x64                                                          11.0.61030.0                            winget
+Microsoft Visual C++ 2012 Redistributable (x86) - 11.0.61030   Microsoft.VCRedist.2012.x86                                                          11.0.61030.0                            winget
+Microsoft Visual C++ 2013 Redistributable (x64) - 12.0.30501   Microsoft.VCRedist.2013.x64                                                          12.0.30501.0                            winget
+Microsoft Visual C++ 2013 Redistributable (x64) - 12.0.40664   Microsoft.VCRedist.2013.x64                                                          12.0.40664.0                            winget
+Microsoft Visual C++ 2013 Redistributable (x86) - 12.0.30501   Microsoft.VCRedist.2013.x86                                                          12.0.30501.0                            winget
+Microsoft Visual C++ 2013 Redistributable (x86) - 12.0.40664   Microsoft.VCRedist.2013.x86                                                          12.0.40664.0                            winget
+App Installer                                                  Microsoft.AppInstaller                                                               1.30.319.0                              winget
+NVIDIA Системное программное обеспечение PhysX 9.23.1019       Nvidia.PhysX                                                                         9.23.1019                 9.26.0703     winget
+WizTree v4.35                                                  AntibodySoftware.WizTree                                                             4.35                                    winget
+Терминал Windows                                               Microsoft.WindowsTerminal                                                            1.25.3551.0                             winget

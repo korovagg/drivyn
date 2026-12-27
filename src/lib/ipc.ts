@@ -1,0 +1,136 @@
+// Typed wrappers around Tauri commands and events. Rust never sends user-facing prose:
+// errors are `{ code, params?, detail? }` and are translated by the frontend.
+
+import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+
+export type ItemKind = "driver" | "software";
+export type Source = "windows_update" | "nvidia" | "amd" | "intel" | "winget";
+export type ItemStatus = "done" | "failed" | "skipped";
+export type JobPhase =
+  | "preparing"
+  | "downloading"
+  | "verifying"
+  | "installing"
+  | "done"
+  | "failed"
+  | "skipped";
+export type ScanState = "started" | "finished" | "failed";
+
+export interface AppError {
+  code: string;
+  params?: Record<string, string>;
+  detail?: string;
+}
+
+export type InstallKind =
+  | { type: "wua_update" }
+  | { type: "winget" }
+  | { type: "vendor_installer"; interactive: boolean };
+
+export interface UpdateItem {
+  id: string;
+  kind: ItemKind;
+  source: Source;
+  category: string;
+  name: string;
+  installedVersion: string | null;
+  availableVersion: string;
+  releaseDate: string | null;
+  sizeBytes: number | null;
+  detailsUrl: string | null;
+  installKind: InstallKind;
+}
+
+/** A driver or program that was checked and is already current. Never selectable. */
+export interface UpToDateItem {
+  kind: ItemKind;
+  source: Source;
+  category: string;
+  name: string;
+  installedVersion: string | null;
+  latestVersion: string | null;
+}
+
+export interface SourceError {
+  source: Source;
+  error: AppError;
+}
+
+export interface ScanResult {
+  items: UpdateItem[];
+  upToDate: UpToDateItem[];
+  sourceErrors: SourceError[];
+  hardwareError: AppError | null;
+}
+
+export interface ItemResult {
+  id: string;
+  status: ItemStatus;
+  error: AppError | null;
+}
+
+export interface SafetyReport {
+  backupDir: string | null;
+  backupError: AppError | null;
+  restorePointError: AppError | null;
+}
+
+export interface InstallSummary {
+  results: ItemResult[];
+  rebootRequired: boolean;
+  safety: SafetyReport | null;
+}
+
+export interface ScanProgress {
+  source: Source;
+  state: ScanState;
+  error: AppError | null;
+}
+
+export interface JobProgress {
+  id: string;
+  phase: JobPhase;
+  percent: number | null;
+  error: AppError | null;
+  messageCode: string | null;
+  messageParam: string | null;
+}
+
+/** Per-row UI state assembled from job-progress / item-finished events. */
+export interface RowState {
+  phase?: JobPhase;
+  percent?: number | null;
+  messageCode?: string | null;
+  messageParam?: string | null;
+  error?: AppError | null;
+  result?: ItemStatus;
+}
+
+export const EVENTS = {
+  scanProgress: "scan-progress",
+  jobProgress: "job-progress",
+  itemFinished: "item-finished",
+  safetyReport: "safety-report",
+  logLine: "log-line",
+} as const;
+
+export function checkUpdates(kind?: ItemKind): Promise<ScanResult> {
+  return invoke<ScanResult>("check_updates", { kind: kind ?? null });
+}
+
+export function installItems(ids: string[]): Promise<InstallSummary> {
+  return invoke<InstallSummary>("install_items", { ids });
+}
+
+export function rebootNow(): Promise<void> {
+  return invoke<void>("reboot_now");
+}
+
+export function openUrl(url: string): Promise<void> {
+  return invoke<void>("open_url", { url });
+}
+
+export function onEvent<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {
+  return listen<T>(event, (message) => handler(message.payload));
+}

@@ -1,0 +1,89 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check that the tag matches the app version
+        run: node scripts/check-version.mjs ${{ github.ref_name }}
+
+      - name: Checks
+        run: |
+          pnpm check
+          pnpm typecheck
+          pnpm test
+          cargo fmt --manifest-path crates/drivyn-core/Cargo.toml --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          cargo clippy --manifest-path crates/drivyn-core/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+          cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib
+
+      # Optional Authenticode signing hook. Disabled in v1: nothing is signed unless the
+      # certificate secrets are configured AND signing is enabled as described in
+      # docs/releasing.md ("Authenticode signing"). When WINDOWS_CERTIFICATE is present the
+      # certificate is decoded for the signing step; the build step passes its location on.
+      - name: Prepare Authenticode certificate (optional)
+        id: authenticode
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        run: |
+          if ($env:WINDOWS_CERTIFICATE) {
+            $path = Join-Path $env:RUNNER_TEMP "drivyn-authenticode.pfx"
+            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "path=$path" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "Authenticode certificate decoded. Activate signing via bundle.windows.signCommand / certificateThumbprint (docs/releasing.md)."
+          } else {
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            Write-Host "No Authenticode certificate configured; building unsigned artifacts (expected for v1)."
+          }
+
+      - name: Build and create draft GitHub Release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          WINDOWS_CERTIFICATE_PATH: ${{ steps.authenticode.outputs.path }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_CERTIFICATE_THUMBPRINT: ${{ secrets.WINDOWS_CERTIFICATE_THUMBPRINT }}
+        with:
+          tagName: v__VERSION__
+          releaseName: "Drivyn v__VERSION__"
+          releaseBody: |
+            ### Downloads
+            - `Drivyn___VERSION___x64-setup.exe` — Windows 10/11 x64 installer (per-machine).
+
+            The installer is not Authenticode-signed yet: if SmartScreen appears, choose **More info → Run anyway**. Self-updates are verified with the Tauri updater signature.
+          releaseDraft: true
+          prerelease: false

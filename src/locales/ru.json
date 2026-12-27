@@ -1,0 +1,176 @@
+{
+  "meta": { "locale": "ru" },
+  "app": {
+    "name": "Drivyn",
+    "tagline": "Драйверы и программы — всегда актуальны."
+  },
+  "actions": {
+    "check": "Проверить обновления",
+    "checking": "Проверка…",
+    "install": "Установить выбранные",
+    "installing": "Установка…",
+    "restartNow": "Перезагрузить сейчас",
+    "installAndRestart": "Установить и перезапустить",
+    "later": "Позже",
+    "dismiss": "Скрыть",
+    "details": "Подробнее",
+    "openReleases": "Открыть страницу релизов"
+  },
+  "tabs": {
+    "drivers": "Драйверы",
+    "software": "Программы"
+  },
+  "status": {
+    "scanning": "Проверяем обновления…",
+    "selected": "Выбрано: {{count}}",
+    "found": "Найдено обновлений: {{count}}",
+    "upToDate": "Актуально: {{count}}",
+    "installing": "Устанавливаем обновления…"
+  },
+  "table": {
+    "name": "Название",
+    "installed": "Установлено",
+    "available": "Доступно",
+    "status": "Статус",
+    "selectAll": "Выбрать все обновления на этой вкладке",
+    "selectItem": "Выбрать {{name}}",
+    "unknown": "Неизвестно",
+    "upToDate": "Актуально",
+    "upToDateSection": "Уже актуально · {{count}}"
+  },
+  "categories": {
+    "gpu": "Графика",
+    "wifi": "Wi-Fi",
+    "bluetooth": "Bluetooth",
+    "chipset": "Чипсет",
+    "network": "Сеть",
+    "audio": "Звук",
+    "media": "Медиа",
+    "camera": "Камера",
+    "usb": "USB",
+    "input": "Устройства ввода",
+    "firmware": "Прошивка",
+    "storage": "Хранилище",
+    "software": "Программа",
+    "other": "Другое"
+  },
+  "sources": {
+    "windows_update": "Windows Update",
+    "nvidia": "NVIDIA",
+    "amd": "AMD",
+    "intel": "Intel",
+    "winget": "winget"
+  },
+  "empty": {
+    "beforeTitle": "Проверьте обновления",
+    "beforeHint": "Drivyn ищет обновления драйверов в Windows Update, NVIDIA, AMD и Intel, а обновления программ — через winget.",
+    "driversTitle": "Обновлений драйверов нет",
+    "driversHint": "Drivyn проверил Windows Update и производителей вашего оборудования.",
+    "softwareTitle": "Обновлений программ нет",
+    "softwareHint": "Drivyn запросил у winget новые версии установленных программ."
+  },
+  "scan": {
+    "checkingSource": "Проверяем {{source}}…",
+    "sourceErrorsTitle": "Некоторые источники не удалось проверить",
+    "hardwareFailed": "Не удалось получить список устройств — драйверы производителей не проверялись."
+  },
+  "install": {
+    "phase": {
+      "preparing": "Подготовка",
+      "downloading": "Загрузка",
+      "verifying": "Проверка",
+      "installing": "Установка",
+      "done": "Готово",
+      "failed": "Ошибка",
+      "skipped": "Пропущено"
+    },
+    "wingetUpdating": "Обновляем через winget…",
+    "vendorInstallerLaunched": "Завершите установку {{vendor}} в открывшемся окне. Drivyn продолжит, когда оно закроется."
+  },
+  "safety": {
+    "backupDone": "Драйверы сохранены в {{path}}",
+    "backupFailed": "Не удалось сохранить резервную копию драйверов — обновления драйверов пропущены.",
+    "restorePointDone": "Точка восстановления системы создана.",
+    "restorePointFailed": "Точку восстановления создать не удалось; обновление продолжено."
+  },
+  "reboot": {
+    "required": "Чтобы завершить обновление, нужна перезагрузка."
+  },
+  "updater": {
+    "available": "Доступна версия Drivyn {{version}}.",
+    "downloading": "Загружаем Drivyn {{version}}… {{percent}}%",
+    "downloadingIndeterminate": "Загружаем Drivyn {{version}}…",
+    "installing": "Устанавливаем обновление…",
+    "upToDate": "Установлена последняя версия Drivyn",
+    "checking": "Проверяем обновления приложения…",
+    "checkFailed": "Не удалось проверить обновления приложения."
+  },
+  "log": {
+    "show": "Показать журнал",
+    "hide": "Скрыть журнал",
+    "empty": "Журнал пока пуст."
+  },
+  "search": {
+    "placeholder": "Поиск по названию или версии…",
+    "clear": "Очистить поиск",
+    "noResults": "По запросу ничего не найдено",
+    "noResultsHint": "Измените название, версию или источник — или очистите поиск."
+  },
+  "footer": {
+    "license": "Лицензия MIT",
+    "privacy": "Конфиденциальность",
+    "checkAppUpdates": "Проверить обновления приложения",
+    "version": "v{{version}}"
+  },
+  "settings": {
+    "open": "Настройки",
+    "title": "Настройки",
+    "close": "Закрыть",
+    "theme": "Тема",
+    "themeSystem": "Системная",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная",
+    "themeHint": "Системная следует теме оформления Windows (светлая или тёмная) и переключается вместе с ней.",
+    "language": "Язык",
+    "languageAuto": "Авто (язык системы)",
+    "languageHint": "Авто включает русский, если Windows на русском, и английский для остальных языков."
+  },
+  "errors": {
+    "details": "Подробности: {{detail}}",
+    "internal": "Произошла внутренняя ошибка.",
+    "invalid_request": "Пустой или некорректный запрос.",
+    "job_already_running": "Проверка или установка уже выполняется. Дождитесь завершения.",
+    "unknown_item": "Элемент больше недоступен. Запустите проверку заново.",
+    "winget_not_found": "winget не найден на этом компьютере. Установите или обновите «App Installer» из Microsoft Store.",
+    "winget_spawn_failed": "Не удалось запустить winget.",
+    "winget_scan_failed": "winget не смог получить список установленных программ.",
+    "winget_install_failed": "winget не смог обновить эту программу (код {{code}}).",
+    "winget_package_in_use": "Программа запущена или её файлы используются. Полностью закройте её и попробуйте снова.",
+    "winget_disk_full": "Недостаточно свободного места на диске для установки обновления.",
+    "winget_no_network": "Нет подключения к интернету: не удалось скачать установщик.",
+    "winget_blocked_by_policy": "Обновление заблокировано системной политикой или групповой политикой.",
+    "winget_reboot_before_install": "Перед установкой этого обновления Windows нужна перезагрузка. Перезагрузите компьютер и попробуйте снова.",
+    "winget_timeout": "winget не успел завершить обновление. Проверьте подключение к интернету и попробуйте снова.",
+    "wua_no_network": "Windows Update не смог связаться со службой обновлений. Проверьте подключение к интернету.",
+    "wua_service_disabled": "Служба Windows Update недоступна или отключена.",
+    "wua_search_failed": "Windows Update не смог выполнить поиск драйверов.",
+    "wua_download_failed": "Windows Update не смог скачать драйвер.",
+    "wua_install_failed": "Windows Update не смог установить драйвер.",
+    "hardware_query_failed": "Не удалось получить список устройств компьютера.",
+    "vendor_unavailable": "Не удалось проверить {{source}}.",
+    "http_failed": "Сетевой запрос не удался.",
+    "download_failed": "Ошибка загрузки.",
+    "download_too_large": "Ответ сервера оказался больше допустимого размера.",
+    "url_not_allowed": "Ссылка или адрес загрузки заблокированы из соображений безопасности.",
+    "checksum_mismatch": "Скачанный файл не прошёл проверку контрольной суммы и не был установлен.",
+    "signature_invalid": "У скачанного установщика нет действительной подписи ожидаемого производителя — он не был запущен.",
+    "installer_failed": "Установщик завершился с ошибкой (код {{code}}).",
+    "installer_timed_out": "Установщик не завершился вовремя. Закройте его окно и попробуйте снова.",
+    "installer_spawn_failed": "Не удалось запустить установщик.",
+    "pnputil_failed": "Не удалось сохранить резервную копию драйверов, поэтому обновления драйверов пропущены.",
+    "restore_point_failed": "Не удалось создать точку восстановления системы.",
+    "open_url_blocked": "Эта ссылка не разрешена.",
+    "reboot_failed": "Не удалось перезагрузить компьютер.",
+    "io_failed": "Ошибка файловой операции."
+  }
+}

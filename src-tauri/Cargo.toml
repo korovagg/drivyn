@@ -1,0 +1,33 @@
+[package]
+name = "drivyn"
+version = "0.1.0"
+description = "Drivyn — a lightweight driver and software updater for Windows"
+authors = ["Korowin"]
+license = "MIT"
+repository = "https://github.com/korovagg/drivyn"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "drivyn_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+drivyn-core = { path = "../crates/drivyn-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+serde_json = "1"
+url = "2"
+tracing = "0.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,0 +1,36 @@
+[package]
+name = "drivyn-core"
+version = "0.1.0"
+description = "Core logic of Drivyn: update scans, vendor adapters, installer engine, safety steps"
+authors = ["Korowin"]
+license = "MIT"
+repository = "https://github.com/korovagg/drivyn"
+edition = "2021"
+rust-version = "1.77"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util"] }
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "stream"] }
+futures-util = "0.3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+sha1 = "0.10"
+encoding_rs = "0.8"
+regex = "1"
+url = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+winreg = "0.56"
+bytes = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+  "Win32_System_UpdateAgent",
+  "Win32_System_Com",
+  "Win32_Globalization",
+  "Win32_Foundation",
+] }
+wmi = "0.18"
