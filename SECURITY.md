@@ -24,7 +24,7 @@ Out of scope:
 
 - issues that require an attacker to already have administrator rights or write access to the Drivyn installation folder (e.g. `C:\Program Files\Drivyn`, where logs, downloads and driver backups are stored);
 - vulnerabilities in Windows Update, `winget`, vendor installers or vendor servers themselves — report those to Microsoft, NVIDIA, AMD or Intel;
-- SmartScreen warnings caused by the fact that v1 release binaries are not Authenticode-signed (see the README);
+- SmartScreen warnings: the installers are not Authenticode-signed yet (see the README);
 - missing hardening headers on GitHub-hosted pages.
 
 ## Supported versions

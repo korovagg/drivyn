@@ -1,9 +1,7 @@
 # winget output notes
 
-Captured on Windows 11 (build 26100) with winget v1.30.320, system locale Russian, redirecting stdout
-to a file (`winget list --upgrade-available --disable-interactivity --accept-source-agreements`).
-
-## What the output looks like
+`winget list --upgrade-available --disable-interactivity --accept-source-agreements` prints a table
+like this:
 
 ```
 Name                                                         Id                                     Version       Available     Source
@@ -16,41 +14,40 @@ NVIDIA Системное программное обеспечение PhysX 9.
 2 package(s) have version numbers that cannot be determined. Use --include-unknown to see all results.
 ```
 
-## Findings that shaped the parser (`crates/drivyn-core/src/winget/parse.rs`)
+## Parser notes (`crates/drivyn-core/src/winget/parse.rs`)
 
-1. **Encoding.** The captured output is valid UTF-8 (`D0 A1 D0 B8 …` for “Си…”); the Cyrillic app
-   name survives redirecting stdout to a file. `decode_console_bytes` decodes UTF-8 first, understands
-   UTF-16 with a BOM, and falls back to the system OEM code page (`MultiByteToWideChar(CP_OEMCP)`)
-   for tools or configurations that emit OEM bytes.
+1. **Encoding.** The output is valid UTF-8 (Cyrillic app names survive redirecting stdout to a
+   file). `decode_console_bytes` decodes UTF-8 first, understands UTF-16 with a BOM, and falls back
+   to the system OEM code page (`MultiByteToWideChar(CP_OEMCP)`) for tools or configurations that
+   emit OEM bytes.
 2. **The separator line is one solid run of dashes**, not per-column dash runs. Column positions
    cannot be derived from it.
-3. **The header row gives column positions, not labels.** All rows have the same total width as the
-   header (134 characters in the capture); column starts are the character positions of the header
-   tokens: `Name@0  Id@61  Version@100  Available@114  Source@128`. The header text is never
-   interpreted, so the parser does not care which language winget prints.
-4. **The Name cell can touch the Id.** Longer names are cut to the column width and are separated
-   from the Id by a single space (for example `… - 14.52.37025 Microsoft.VCRedist.2015+.x64`), so
-   splitting on two or more spaces fails for those rows. The parser therefore slices the tail columns
-   by header positions and splits the prefix before the Version column at its last whitespace: the
-   last token is the Id (`+`, `@`, `~` are valid id characters), the rest is the Name.
-5. **Rows may be misaligned** (for example if a future winget version mis-measures wide characters).
-   When the positional parse fails validation, the row is re-parsed from cells split on runs of two
-   or more spaces, reading `Name…  Id  Version  Available  [Source]` from the right. This is covered
-   by a synthetic test.
+3. **The header row gives column positions, not labels.** Column starts are the character positions
+   of the header tokens (`Name`, `Id`, `Version`, `Available`, `Source`). The header text is never
+   interpreted, so the parser does not depend on the language winget prints.
+4. **The Name cell can touch the Id.** Longer names are cut to the column width and separated from
+   the Id by a single space (for example `… - 14.52.37025 Microsoft.VCRedist.2015+.x64`), so
+   splitting on two or more spaces fails for those rows. The parser slices the tail columns by
+   header positions and splits the prefix before the Version column at its last whitespace: the last
+   token is the Id (`+`, `@`, `~` are valid id characters), the rest is the Name.
+5. **Rows may be misaligned** (for example if winget mis-measures wide characters). When the
+   positional parse fails validation, the row is re-parsed from cells split on runs of two or more
+   spaces, reading `Name…  Id  Version  Available  [Source]` from the right. This is covered by a
+   synthetic test.
 6. Parsing stops at the first line that is neither form, so footers such as `30 upgrades available.`
    are ignored regardless of language.
-7. **`Unknown` installed versions are localized** (`Неизвестно`, …). Versions always contain a digit,
-   so an installed version without digits is normalized to “no installed version known”.
+7. **`Unknown` installed versions are localized** (`Неизвестно`, …). Versions always contain a
+   digit, so an installed version without digits is normalized to “no installed version known”.
 
 ## Installed-packages inventory (`winget list`)
 
 The "up to date" list comes from a second call, `winget list --disable-interactivity
---accept-source-agreements` (223 rows on the development machine). Its table has the same five
-columns (`Name  Id  Version  Available  Source`), but `Available` is filled only for packages with
-an upgrade and `Source` is filled only for known sources:
+--accept-source-agreements`. Its table has the same five columns (`Name  Id  Version  Available
+Source`), but `Available` is filled only for packages with an upgrade and `Source` is filled only
+for known sources:
 
-- `Source = winget` → packages managed by the winget source (94 rows); packages whose id is not in
-  the `--upgrade-available` result become "up to date" entries;
+- `Source = winget` → packages managed by the winget source; packages whose id is not in the
+  `--upgrade-available` result become "up to date" entries;
 - `Source` empty (`ARP\…`, `MSIX\…` ids) → Apps & Features / Store entries that
   `winget upgrade --source winget` does not manage; they are ignored.
 
@@ -79,7 +76,7 @@ version are simply absent from the inventory.
 | timeout (30 min) | | winget did not finish | failed, `winget_timeout` |
 
 Failure codes are mapped by `failure_code_for_exit`; the UI shows a localized explanation plus the
-raw winget output as expandable-height detail text, and the same text goes to `drivyn.log`.
+raw winget output as detail text, and the same text goes to `drivyn.log`.
 
 ## Upgrade command
 
@@ -92,5 +89,5 @@ Rows whose Source column is not `winget` (for example `msstore`) are not offered
 the upgrade command targets the `winget` source. Output lines of the upgrade process are streamed to
 the log and the UI log drawer.
 
-The fixture used by the tests is `crates/drivyn-core/tests/fixtures/winget-list-ru.txt` — the real
-capture byte-for-byte (UTF-8, 30 rows, including the Cyrillic PhysX row and the English footers).
+The fixture used by the tests is `crates/drivyn-core/tests/fixtures/winget-list-ru.txt` — a real
+capture byte-for-byte (UTF-8, including a Cyrillic PhysX row and the English footers).

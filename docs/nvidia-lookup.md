@@ -1,7 +1,7 @@
 # NVIDIA lookup notes
 
-NVIDIA has no documented public driver API. Two endpoints used by nvidia.com itself are stable enough
-and have been used by community tools for years. Both responses are captured in
+NVIDIA has no documented public driver API. Two endpoints used by nvidia.com itself are stable
+enough and have been used by community tools for years. Both responses are captured in
 `crates/drivyn-core/tests/fixtures/`.
 
 ## 1. GPU name → product family id (`pfid`)
@@ -10,7 +10,7 @@ and have been used by community tools for years. Both responses are captured in
 GET https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3
 ```
 
-Returns XML (`LookupValueSearch/LookupValues/LookupValue`) with 1001 entries:
+Returns XML (`LookupValueSearch/LookupValues/LookupValue`) with entries such as:
 
 ```xml
 <LookupValue ParentID="1">
@@ -38,8 +38,7 @@ GET https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/Ajax
     &isWHQL=1&dch=1&sort1=0&numberOfResults=1
 ```
 
-(`psid` is optional; it was omitted in testing and the response is still correct.) Relevant fields of
-`IDS[0].downloadInfo`:
+Relevant fields of `IDS[0].downloadInfo`:
 
 | Field | Example |
 |---|---|
@@ -50,8 +49,8 @@ GET https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/Ajax
 | `DetailsURL` | nvidia.com details page |
 
 `osID=57` covers Windows 10 and Windows 11 64-bit; `dch=1` and `isWHQL=1` restrict the result to
-WHQL DCH drivers (same package for both OS families). Downloads come from `*.nvidia.com` and are
-allowed by the adapter's host allowlist.
+WHQL DCH drivers (the same package for both OS families). Downloads come from `*.nvidia.com` and
+are allowed by the adapter's host allowlist.
 
 ## Installed version mapping
 
@@ -74,18 +73,9 @@ downloaded file is checked with PowerShell `Get-AuthenticodeSignature` before la
 `Valid` and the signer certificate's `CN` or `O` attribute must exactly equal `NVIDIA Corporation`
 (substring matches are rejected).
 
-## Live check performed during development
-
-On a machine with `NVIDIA GeForce GTX 1060 6GB` and installed driver `32.0.15.8278` the lookup
-resolved to pfid `817`, the newest driver for Pascal was `582.78` — already installed, so no offer.
-For an RTX 4070 (pfid 1015) the newest driver was `621.47`.
-
 ## Limitations
 
-- NVIDIA Studio vs Game Ready: the lookup returns the current Game Ready (or Studio, depending on
-  the default channel) WHQL driver; Drivyn does not offer a channel choice in v1.
+- The lookup returns the current WHQL driver on the default channel (Game Ready or Studio); Drivyn
+  does not offer a channel choice.
 - Notebook GPUs rely on the OEM variant names present in the lookup list; unknown variants are
-  skipped silently.
-- `-s -noreboot` was not executed against a real installer on the development machine (no newer
-  driver was offered); the switch set is NVIDIA's long-standing documented silent installation
-  option and is covered by the exit-code handling (0, 3010, 1641).
+  skipped.

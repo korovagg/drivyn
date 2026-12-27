@@ -6,13 +6,12 @@ Intel Driver & Support Assistant (DSA) uses a public data feed:
 GET https://dsadata.intel.com/data/en
 ```
 
-It returns a zip archive (~150 KB at the time of writing) with response headers `X-DSA-Version`
-(e.g. `26.1.0.0`) and `X-DSA-Hash`. The archive contains `software-configurations.json` (445 KB in
-the live feed) plus DSA binaries and rules that Drivyn ignores.
+It returns a zip archive with response headers `X-DSA-Version` and `X-DSA-Hash`. The archive
+contains `software-configurations.json` plus DSA binaries and rules that Drivyn ignores.
 
 ## Schema of `software-configurations.json`
 
-An array of package configurations (34 entries in the live feed). Fields used by Drivyn:
+An array of package configurations. Fields used by Drivyn:
 
 ```jsonc
 {
@@ -45,15 +44,15 @@ An array of package configurations (34 entries in the live feed). Fields used by
 }
 ```
 
-`IntelSystemOnly`, `ForceReboot`, `IsBeta`, `IsCritical`, `BoardNumbers`, `ModelNumbers`, `GroupId`,
-`Details`, `ExtendedDetails` and the `Components` fields `VersionDisplayMask`,
-`VersionComparisonMask`, `RevisionDate`, `DetectionType`, `DchDriver` exist as well and are not
-needed by Drivyn.
+The feed also carries `IntelSystemOnly`, `ForceReboot`, `IsBeta`, `IsCritical`, `BoardNumbers`,
+`ModelNumbers`, `GroupId`, `Details`, `ExtendedDetails` and the component fields
+`VersionDisplayMask`, `VersionComparisonMask`, `RevisionDate`, `DetectionType`, `DchDriver`; Drivyn
+does not need them.
 
 ## How Drivyn uses it (`crates/drivyn-core/src/vendors/intel.rs`)
 
 1. Downloads the feed (size limited to 32 MB) and extracts `software-configurations.json` from the
-   zip in memory. The whole feed is re-downloaded on every scan (no cache on disk).
+   zip in memory. The feed is re-downloaded on every scan (no on-disk cache).
 2. **Scope filter** (`category_for_config`): only packages whose name is about Wi-Fi, Bluetooth or
    graphics are considered. Suites and utilities are excluded by keyword: `killer`, `proset`,
    `arc control`/`arct control`, `utility`, `suite`, `identification`, `npu`, `performance package`,
@@ -75,22 +74,13 @@ needed by Drivyn.
    download-center package version and the installed driver version differ.
 6. **Offer**: download URL, SHA-1 (`Hash`), size and `Url` (details) come from the first file.
    Silent arguments are used only when `AllowSilentInstallation` is `true` (`InstallOptions`,
-   falling back to `-s`). Current Wi-Fi/Bluetooth/graphics packages have
-   `AllowSilentInstallation: false`, so Drivyn starts the vendor installer interactively and waits
-   for it to close.
-
-## Findings from the live feed (2026-12-26)
-
-- In-scope packages included: Wi-Fi `24.90.0` (driver `24.90.0.3`, 66 MB), Bluetooth `24.90.0`
-  (driver `24.90.0.3`, 72 MB), `Intel® Arc™ Graphics - Windows*` `32.0.101.9261` (901 MB, component
-  version `32.0.101.9261`, install options `--nouninstall`, silent not allowed), `Intel® 11th - 14th
-  Gen Processor Graphics` `32.0.101.7095` (776 MB).
-- Excluded: Killer Performance Suite (163–203 MB), Connectivity Performance Suite, Arc Control, NPU
-  driver, Network Adapter drivers, legacy Windows 7/Vista packages.
+   falling back to `-s`); otherwise Drivyn starts the vendor installer interactively and waits for
+   it to close.
 
 ## Limitations
 
-- `X-DSA-Hash` caching is not implemented in v1; every scan downloads the feed again.
-- Intel graphics packages are installed through Intel's wizard (interactive), not silently.
-- If Intel changes the feed format, parsing fails with `ErrorCode::VendorUnavailable` and the rest of
-  the scan continues.
+- `X-DSA-Hash` caching is not implemented; every scan downloads the feed again.
+- Packages that do not allow silent installation (such as current Wi-Fi, Bluetooth and graphics
+  packages) are installed through Intel's wizard.
+- If Intel changes the feed format, parsing fails with `ErrorCode::VendorUnavailable` and the rest
+  of the scan continues.
