@@ -18,6 +18,9 @@ coverage/
 *.tsbuildinfo
 .vite/
 
+# Local planning/tooling artifacts (never distribute)
+.bb/
+
 # Editors and OS
 .vscode/*
 !.vscode/extensions.json
