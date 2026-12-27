@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatDate, safePercent } from "./format";
+import { formatBackupName, formatBytes, formatDate, formatTimestamp, safePercent } from "./format";
 
 describe("formatBytes", () => {
   it("formats bytes, kilobytes, megabytes and gigabytes", () => {
@@ -37,6 +37,22 @@ describe("formatDate", () => {
     expect(formatDate(null, "en")).toBe("—");
     expect(formatDate("", "en")).toBe("—");
     expect(formatDate("soon", "en")).toBe("soon");
+  });
+});
+
+describe("formatBackupName", () => {
+  it("formats snapshot directory names and passes other values through", () => {
+    expect(formatBackupName("20261227-181332")).toBe("2026-12-27 18:13:32");
+    expect(formatBackupName("keep-me")).toBe("keep-me");
+  });
+});
+
+describe("formatTimestamp", () => {
+  it("formats an RFC 3339 timestamp and keeps unparseable values", () => {
+    const formatted = formatTimestamp("2026-12-27T17:00:00Z", "en");
+    expect(formatted).not.toBe("2026-12-27T17:00:00Z");
+    expect(formatted.length).toBeGreaterThan(0);
+    expect(formatTimestamp("not a date", "en")).toBe("not a date");
   });
 });
 

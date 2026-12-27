@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { formatBytes, formatDate } from "../lib/format";
 import type { RowState, UpToDateItem, UpdateItem } from "../lib/ipc";
+import { nextSort, sortItems, type SortKey, type SortState } from "../lib/sort";
 import { ErrorText } from "./ErrorText";
 
 interface ItemTableProps {
@@ -14,9 +15,21 @@ interface ItemTableProps {
   onToggle: (id: string) => void;
   onToggleAll: (ids: string[], checked: boolean) => void;
   onOpenDetails: (url: string) => void;
+  onIgnore: (item: UpdateItem) => void;
+  onRetry: (id: string) => void;
 }
 
-function StatusCell({ state }: { state?: RowState }) {
+function StatusCell({
+  state,
+  id,
+  busy,
+  onRetry,
+}: {
+  state?: RowState;
+  id: string;
+  busy: boolean;
+  onRetry: (id: string) => void;
+}) {
   const { t } = useTranslation();
   if (!state || (!state.phase && !state.result)) {
     return <span className="muted">—</span>;
@@ -36,6 +49,14 @@ function StatusCell({ state }: { state?: RowState }) {
             <ErrorText error={state.error} showDetail />
           </span>
         ) : null}
+        <button
+          type="button"
+          className="link-btn status-retry"
+          disabled={busy}
+          onClick={() => onRetry(id)}
+        >
+          {t("actions.retry")}
+        </button>
       </div>
     );
   }
@@ -69,6 +90,39 @@ function StatusCell({ state }: { state?: RowState }) {
   );
 }
 
+function SortHeader({
+  column,
+  label,
+  className,
+  sort,
+  onSort,
+}: {
+  column: SortKey;
+  label: string;
+  className?: string;
+  sort: SortState | null;
+  onSort: (key: SortKey) => void;
+}) {
+  const { t } = useTranslation();
+  const active = sort?.key === column;
+  const ariaSort = active ? (sort?.direction === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <th scope="col" className={className} aria-sort={ariaSort}>
+      <button
+        type="button"
+        className={active ? "th-sort th-sort-active" : "th-sort"}
+        aria-label={t("table.sortBy", { column: label })}
+        onClick={() => onSort(column)}
+      >
+        {label}
+        <span className="th-sort-mark" aria-hidden="true">
+          {active ? (sort?.direction === "asc" ? "▲" : "▼") : "↕"}
+        </span>
+      </button>
+    </th>
+  );
+}
+
 export function ItemTable({
   items,
   upToDate,
@@ -78,14 +132,20 @@ export function ItemTable({
   onToggle,
   onToggleAll,
   onOpenDetails,
+  onIgnore,
+  onRetry,
 }: ItemTableProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const selectAllRef = useRef<HTMLInputElement>(null);
+  const [sort, setSort] = useState<SortState | null>(null);
 
-  const ids = items.map((item) => item.id);
-  const selectedCount = items.filter((item) => selected.has(item.id)).length;
-  const allSelected = items.length > 0 && selectedCount === items.length;
+  const sortedItems = useMemo(() => sortItems(items, sort), [items, sort]);
+  const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key));
+
+  const ids = sortedItems.map((item) => item.id);
+  const selectedCount = sortedItems.filter((item) => selected.has(item.id)).length;
+  const allSelected = sortedItems.length > 0 && selectedCount === sortedItems.length;
   const someSelected = selectedCount > 0 && !allSelected;
 
   useEffect(() => {
@@ -104,25 +164,33 @@ export function ItemTable({
                 ref={selectAllRef}
                 type="checkbox"
                 checked={allSelected}
-                disabled={busy || items.length === 0}
+                disabled={busy || sortedItems.length === 0}
                 onChange={(event) => onToggleAll(ids, event.target.checked)}
                 aria-label={t("table.selectAll")}
               />
             </th>
-            <th scope="col">{t("table.name")}</th>
-            <th scope="col" className="col-version">
-              {t("table.installed")}
-            </th>
-            <th scope="col" className="col-version">
-              {t("table.available")}
-            </th>
+            <SortHeader column="name" label={t("table.name")} sort={sort} onSort={toggleSort} />
+            <SortHeader
+              column="installed"
+              label={t("table.installed")}
+              className="col-version"
+              sort={sort}
+              onSort={toggleSort}
+            />
+            <SortHeader
+              column="available"
+              label={t("table.available")}
+              className="col-version"
+              sort={sort}
+              onSort={toggleSort}
+            />
             <th scope="col" className="col-status">
               {t("table.status")}
             </th>
           </tr>
         </thead>
         <tbody>
-          {items.map((item) => {
+          {sortedItems.map((item) => {
             const isSelected = selected.has(item.id);
             const categoryLabel = t(`categories.${item.category}`, { defaultValue: item.category });
             return (
@@ -153,6 +221,14 @@ export function ItemTable({
                         {t("actions.details")}
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      disabled={busy}
+                      onClick={() => onIgnore(item)}
+                    >
+                      {t("actions.ignore")}
+                    </button>
                   </div>
                 </td>
                 <td className="col-version">
@@ -165,7 +241,12 @@ export function ItemTable({
                   ) : null}
                 </td>
                 <td className="col-status">
-                  <StatusCell state={rowStates[item.id]} />
+                  <StatusCell
+                    state={rowStates[item.id]}
+                    id={item.id}
+                    busy={busy}
+                    onRetry={onRetry}
+                  />
                 </td>
               </tr>
             );
@@ -174,9 +255,7 @@ export function ItemTable({
         {upToDate.length > 0 ? (
           <tbody className="tbody-current">
             <tr className="section-row">
-              <td colSpan={5}>
-                {t("table.upToDateSection", { count: upToDate.length })}
-              </td>
+              <td colSpan={5}>{t("table.upToDateSection", { count: upToDate.length })}</td>
             </tr>
             {upToDate.map((item, index) => {
               const categoryLabel = t(`categories.${item.category}`, {

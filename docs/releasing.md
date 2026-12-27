@@ -17,6 +17,10 @@ updater artifacts are signed with the Tauri updater key, which is what installed
 2. **GitHub Actions** is enabled for the repository (`Settings → Actions → General`). Workflows use
    only the automatic `GITHUB_TOKEN` (`permissions: contents: write` in `release.yml`).
 
+3. **Winget token** (optional): add the secret `WINGET_TOKEN` (classic PAT with `public_repo`) so
+   the `Winget` workflow can open the manifest update PR automatically after a release is
+   published. See [winget.md](winget.md).
+
 ## Version numbers
 
 The version must be identical in four files (checked by `pnpm check:version`):
@@ -52,7 +56,8 @@ so keeping it in sync matters.
    `Drivyn_<version>_x64-setup.exe`. Optionally run the installer on a clean VM before publishing.
 6. **Publish the release** (not a draft, not a prerelease). Only then does `/releases/latest` point
    to it.
-7. Update the winget manifest (see [winget.md](winget.md)).
+7. Update the winget manifest: publishing the release triggers the `Winget` workflow when the
+   `WINGET_TOKEN` secret is set; otherwise update it manually (see [winget.md](winget.md)).
 8. Verify the self-update path when a previous version is installed: the older app should offer the
    new version on startup (or via “Check for app updates”), verify the signature, install and relaunch.
 

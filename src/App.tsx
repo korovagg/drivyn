@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 
+import { BackupsDialog } from "./components/BackupsDialog";
 import { DismissButton } from "./components/DismissButton";
 import { ErrorText } from "./components/ErrorText";
+import { HistoryDialog } from "./components/HistoryDialog";
 import { ItemTable } from "./components/ItemTable";
+import { Modal } from "./components/Modal";
 import { SettingsDialog } from "./components/SettingsDialog";
 import {
   applyLanguageSetting,
@@ -13,11 +16,15 @@ import {
   type LanguageSetting,
 } from "./i18n";
 import { applyThemeSetting, readThemeSetting, type ThemeSetting } from "./theme";
+import { buildDiagnostics } from "./lib/diagnostics";
+import { asAppError } from "./lib/errors";
 import {
   EVENTS,
   checkUpdates,
+  copyToClipboard,
   installItems,
   onEvent,
+  openDataFolder,
   openUrl,
   rebootNow,
   type AppError,
@@ -29,20 +36,24 @@ import {
   type ScanResult,
   type Source,
   type UpToDateItem,
+  type UpdateItem,
 } from "./lib/ipc";
+import {
+  addIgnoredUpdate,
+  isUpdateIgnored,
+  loadIgnoredUpdates,
+  readAutoScanSetting,
+  removeIgnoredUpdate,
+  saveIgnoredUpdates,
+  writeAutoScanSetting,
+  type IgnoredUpdate,
+} from "./lib/preferences";
 import { matchesQuery } from "./lib/search";
 import { useAppUpdater } from "./lib/useAppUpdater";
 
 const REPO_URL = "https://github.com/korovagg/drivyn";
 const MAX_LOG_LINES = 500;
 const STARTUP_UPDATE_DELAY_MS = 5000;
-
-function asAppError(error: unknown): AppError {
-  if (error && typeof error === "object" && "code" in error) {
-    return error as AppError;
-  }
-  return { code: "internal", detail: typeof error === "string" ? error : undefined };
-}
 
 const FINAL_PHASES: ReadonlySet<string> = new Set(["done", "failed", "skipped"]);
 
@@ -74,6 +85,16 @@ export default function App() {
   const [logs, setLogs] = useState<string[]>([]);
   const [logOpen, setLogOpen] = useState(false);
   const [appVersion, setAppVersion] = useState("");
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [ignoredUpdates, setIgnoredUpdates] = useState<IgnoredUpdate[]>(() =>
+    loadIgnoredUpdates(),
+  );
+  const [autoScan, setAutoScan] = useState<boolean>(() => readAutoScanSetting());
+  const [listenersReady, setListenersReady] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const autoScanStartedRef = useRef(false);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -157,6 +178,7 @@ export default function App() {
         return;
       }
       unlisteners.push(...all);
+      setListenersReady(true);
     };
 
     void register();
@@ -213,7 +235,21 @@ export default function App() {
     }
   }, [scanning, jobRunning]);
 
-  const items = scan?.items ?? [];
+  useEffect(() => {
+    if (!listenersReady || !autoScan || autoScanStartedRef.current) {
+      return;
+    }
+    autoScanStartedRef.current = true;
+    void runScan();
+  }, [autoScan, listenersReady, runScan]);
+
+  const items = useMemo(
+    () =>
+      (scan?.items ?? []).filter(
+        (item) => !isUpdateIgnored(ignoredUpdates, item.id, item.availableVersion),
+      ),
+    [scan, ignoredUpdates],
+  );
   const upToDateAll = useMemo(() => scan?.upToDate ?? [], [scan]);
   const drivers = useMemo(() => items.filter((item) => item.kind === "driver"), [items]);
   const software = useMemo(() => items.filter((item) => item.kind === "software"), [items]);
@@ -314,8 +350,10 @@ export default function App() {
     [jobRunning],
   );
 
-  const runInstall = useCallback(async () => {
-    if (selectedIds.length === 0 || jobRunning || scanning) {
+  const runInstall = useCallback(
+    async (idsOverride?: string[]) => {
+    const targetIds = idsOverride ?? selectedIds;
+    if (targetIds.length === 0 || jobRunning || scanning) {
       return;
     }
     setJobRunning(true);
@@ -325,13 +363,13 @@ export default function App() {
     setRebootError(null);
     setRowStates((previous) => {
       const next = { ...previous };
-      for (const id of selectedIds) {
+      for (const id of targetIds) {
         next[id] = {};
       }
       return next;
     });
     try {
-      const summary = await installItems(selectedIds);
+      const summary = await installItems(targetIds);
       setSafety(summary.safety);
       setRebootNeeded(summary.rebootRequired);
       // Move successfully installed items into the "up to date" section right away, so the
@@ -391,7 +429,81 @@ export default function App() {
     } finally {
       setJobRunning(false);
     }
-  }, [selectedIds, jobRunning, scanning]);
+    },
+    [selectedIds, jobRunning, scanning],
+  );
+
+  const onRetry = useCallback(
+    (id: string) => {
+      if (jobRunning || scanning) {
+        return;
+      }
+      void runInstall([id]);
+    },
+    [jobRunning, scanning, runInstall],
+  );
+
+  const onIgnore = useCallback((item: UpdateItem) => {
+    setIgnoredUpdates((previous) => {
+      const next = addIgnoredUpdate(previous, {
+        id: item.id,
+        name: item.name,
+        version: item.availableVersion,
+      });
+      if (next !== previous) {
+        saveIgnoredUpdates(next);
+      }
+      return next;
+    });
+    setSelected((previous) => {
+      if (!previous.has(item.id)) {
+        return previous;
+      }
+      const next = new Set(previous);
+      next.delete(item.id);
+      return next;
+    });
+  }, []);
+
+  const onRestoreIgnored = useCallback((entry: IgnoredUpdate) => {
+    setIgnoredUpdates((previous) => {
+      const next = removeIgnoredUpdate(previous, entry);
+      saveIgnoredUpdates(next);
+      return next;
+    });
+  }, []);
+
+  const onClearIgnored = useCallback(() => {
+    setIgnoredUpdates(() => {
+      saveIgnoredUpdates([]);
+      return [];
+    });
+  }, []);
+
+  const onAutoScanChange = useCallback((enabled: boolean) => {
+    setAutoScan(enabled);
+    writeAutoScanSetting(enabled);
+  }, []);
+
+  const onOpenLogsFolder = useCallback(() => {
+    void openDataFolder("logs").catch((error) => setJobError(asAppError(error)));
+  }, []);
+
+  const onCopyDiagnostics = useCallback(async () => {
+    const text = buildDiagnostics({
+      appVersion,
+      language: languageSetting,
+      platform: typeof navigator !== "undefined" ? navigator.userAgent : "",
+      logs,
+    });
+    try {
+      await copyToClipboard(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch (error) {
+      setJobError(asAppError(error));
+    }
+  }, [appVersion, languageSetting, logs]);
 
   const onReboot = useCallback(async () => {
     setRebootError(null);
@@ -446,6 +558,53 @@ export default function App() {
           </div>
         </div>
         <div className="header-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-icon"
+            onClick={() => setBackupsOpen(true)}
+            aria-label={t("backups.open")}
+            title={t("backups.open")}
+            aria-haspopup="dialog"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="4" width="18" height="5" rx="1" />
+              <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9" />
+              <path d="M10 13h4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary btn-icon"
+            onClick={() => setHistoryOpen(true)}
+            aria-label={t("history.open")}
+            title={t("history.open")}
+            aria-haspopup="dialog"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 7v5l3 2" />
+            </svg>
+          </button>
           <button
             type="button"
             className="btn btn-secondary"
@@ -505,6 +664,15 @@ export default function App() {
             <div className="banner-actions">
               {update.status === "available" ? (
                 <>
+                  {update.notes ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setNotesOpen(true)}
+                    >
+                      {t("updater.whatsNew")}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -722,6 +890,8 @@ export default function App() {
             onToggle={toggle}
             onToggleAll={toggleAll}
             onOpenDetails={onOpen}
+            onIgnore={onIgnore}
+            onRetry={onRetry}
           />
         ) : normalizedQuery ? (
           <div className="state-card">
@@ -783,6 +953,14 @@ export default function App() {
             {logOpen ? t("log.hide") : t("log.show")}
             {logs.length > 0 ? ` (${logs.length})` : ""}
           </button>
+          <div className="logdrawer-actions">
+            <button type="button" className="link-btn" onClick={() => void onCopyDiagnostics()}>
+              {copied ? t("log.copied") : t("log.copyDiagnostics")}
+            </button>
+            <button type="button" className="link-btn" onClick={onOpenLogsFolder}>
+              {t("log.openFolder")}
+            </button>
+          </div>
         </div>
         {logOpen ? (
           <div className="logpanel" id="log-panel" role="log" aria-live="polite">
@@ -836,10 +1014,27 @@ export default function App() {
         open={settingsOpen}
         theme={themeSetting}
         language={languageSetting}
+        autoScan={autoScan}
+        ignoredUpdates={ignoredUpdates}
         onThemeChange={onTheme}
         onLanguageChange={onLanguage}
+        onAutoScanChange={onAutoScanChange}
+        onRestoreIgnored={onRestoreIgnored}
+        onClearIgnored={onClearIgnored}
         onClose={onCloseSettings}
       />
+      <BackupsDialog open={backupsOpen} onClose={() => setBackupsOpen(false)} />
+      <HistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      {notesOpen && update.notes ? (
+        <Modal
+          titleId="update-notes-title"
+          title={t("updater.whatsNewTitle", { version: update.version ?? "" })}
+          onClose={() => setNotesOpen(false)}
+          className="update-notes-modal"
+        >
+          <pre className="error-details-text update-notes-text">{update.notes}</pre>
+        </Modal>
+      ) : null}
     </div>
   );
 }

@@ -43,6 +43,28 @@ export function formatDate(iso: string | null | undefined, locale: string): stri
   }
 }
 
+/** Formats a backup directory name (`20261227-181332`) as `2026-12-27 18:13:32`. */
+export function formatBackupName(name: string): string {
+  const match = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(name);
+  if (!match) {
+    return name;
+  }
+  return `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]}:${match[6]}`;
+}
+
+/** Formats an RFC 3339 timestamp in the user's locale; keeps the value when it cannot be parsed. */
+export function formatTimestamp(timestamp: string, locale: string): string {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) {
+    return timestamp;
+  }
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "medium" }).format(date);
+  } catch {
+    return timestamp;
+  }
+}
+
 /** Download percentage (0–100) or `null` when the total size is unknown. */
 export function safePercent(done: number, total: number | null | undefined): number | null {
   if (total == null || total <= 0 || !Number.isFinite(done)) {

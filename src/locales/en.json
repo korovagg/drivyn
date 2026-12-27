@@ -15,6 +15,9 @@
     "dismiss": "Dismiss",
     "details": "Details",
     "close": "Close",
+    "retry": "Retry",
+    "ignore": "Ignore",
+    "cancel": "Cancel",
     "openReleases": "Open releases page"
   },
   "tabs": {
@@ -37,7 +40,8 @@
     "selectItem": "Select {{name}}",
     "unknown": "Unknown",
     "upToDate": "Up to date",
-    "upToDateSection": "Up to date · {{count}}"
+    "upToDateSection": "Up to date · {{count}}",
+    "sortBy": "Sort by {{column}}"
   },
   "categories": {
     "gpu": "Graphics",
@@ -103,12 +107,17 @@
     "installing": "Installing the update…",
     "upToDate": "Drivyn is up to date",
     "checking": "Checking for app updates…",
-    "checkFailed": "Could not check for app updates."
+    "checkFailed": "Could not check for app updates.",
+    "whatsNew": "What's new",
+    "whatsNewTitle": "What's new in Drivyn {{version}}"
   },
   "log": {
     "show": "Show log",
     "hide": "Hide log",
-    "empty": "Nothing logged yet."
+    "empty": "Nothing logged yet.",
+    "copyDiagnostics": "Copy diagnostics",
+    "copied": "Copied",
+    "openFolder": "Open logs folder"
   },
   "search": {
     "placeholder": "Search by name or version…",
@@ -131,7 +140,33 @@
     "themeLight": "Light",
     "themeDark": "Dark",
     "language": "Language",
-    "languageAuto": "Auto (system language)"
+    "languageAuto": "Auto (system language)",
+    "autoScan": "Check for updates when Drivyn starts",
+    "ignoredTitle": "Ignored updates",
+    "ignoredEmpty": "No ignored updates.",
+    "showAgain": "Show again",
+    "clearIgnored": "Clear all"
+  },
+  "backups": {
+    "open": "Driver backups",
+    "title": "Driver backups",
+    "hint": "Snapshots created before driver updates. The three newest are kept.",
+    "loading": "Loading…",
+    "empty": "No driver backups yet. They are created automatically before driver updates.",
+    "restore": "Restore",
+    "confirmRestore": "Restore now",
+    "restoring": "Restoring…",
+    "restored": "Drivers from the backup {{name}} were restored.",
+    "openFolder": "Open folder",
+    "refresh": "Refresh",
+    "counts": "Drivers: {{count}} · {{size}}"
+  },
+  "history": {
+    "open": "History",
+    "title": "Update history",
+    "loading": "Loading…",
+    "empty": "No updates have been installed yet.",
+    "refresh": "Refresh"
   },
   "errors": {
     "details": "Details",
@@ -169,6 +204,7 @@
     "installer_spawn_failed": "The installer could not be started.",
     "update_not_applied": "The installer finished, but the update was not applied (installed version: {{installed}}, expected: {{available}}).",
     "pnputil_failed": "Drivers could not be backed up, so driver updates were skipped.",
+    "driver_restore_failed": "Could not restore the drivers from the backup.",
     "restore_point_failed": "A System Restore point could not be created.",
     "open_url_blocked": "This link is not allowed.",
     "reboot_failed": "Could not restart the PC.",

@@ -5,10 +5,12 @@
 - Small native app: Rust + Tauri 2, uses the WebView2 runtime that ships with Windows.
 - Drivers: Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
 - Programs: everything `winget` can upgrade.
-- Lists available updates and what is already up to date (installed vs. latest version), with search by name, version, category or source.
+- Lists available updates and what is already up to date (installed vs. latest version), with search and sortable columns.
+- Checks for updates when Drivyn starts (can be turned off in Settings).
 - Shows a restart banner when an installed update reports that Windows needs a restart.
 - Driver export with `pnputil` and a best-effort System Restore point; SHA-1 (when published) and Authenticode checks before a vendor installer runs; downloads only from allowlisted vendor hosts.
-- Settings dialog: theme (System / Light / Dark) and language (Auto / English / Русский), applied immediately and stored locally.
+- Retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
+- Settings dialog: theme (System / Light / Dark), language (Auto / English / Русский), startup checks and ignored updates — stored locally.
 - English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English). No telemetry.
 
 ## Download
@@ -61,6 +63,7 @@ Drivyn keeps its data next to `drivyn.exe` (for the installer: `C:\Program Files
 - `logs\drivyn.log` — log (rotated to `drivyn.log.1` at 5 MB).
 - `downloads\` — downloaded vendor installers (removed after installation).
 - `driver-backups\` — the last three driver snapshots.
+- `history.json` — local update history (last 200 results).
 
 ## Privacy and network endpoints
 
@@ -100,7 +103,7 @@ Tested on that machine:
 - a failed winget update while the target program is running;
 - in-app self-update from one release to another;
 - an AMD Chipset Software update: driver backup, System Restore point, download, signature check and the AMD installer;
-- English/Russian UI, theme and language settings, and the log drawer;
+- English/Russian UI, theme and language settings, search, sorting and the log drawer;
 - the release pipeline (NSIS installer, updater signature, `latest.json`).
 
 Not tested yet:
@@ -109,6 +112,7 @@ Not tested yet:
 - installing drivers through Windows Update (no pending driver updates were available);
 - NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
 - the installed-version check after a real AMD update (covered by unit tests only; no newer AMD update was available on the test machine);
+- restoring drivers from a backup (covered by unit tests only; restore was not executed against real hardware);
 - other hardware, ARM64 and WSUS/group-policy environments;
 - `winget install Korowin.Drivyn` (the manifest is still in review).
 

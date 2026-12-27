@@ -107,6 +107,26 @@ export interface RowState {
   result?: ItemStatus;
 }
 
+export type DataFolder = "logs" | "downloads" | "driver-backups";
+
+export interface BackupInfo {
+  name: string;
+  driverCount: number;
+  sizeBytes: number;
+}
+
+export interface HistoryEntry {
+  timestamp: string;
+  itemId: string;
+  name: string;
+  kind: ItemKind;
+  source: Source;
+  fromVersion: string | null;
+  toVersion: string;
+  status: ItemStatus;
+  errorCode?: string | null;
+}
+
 export const EVENTS = {
   scanProgress: "scan-progress",
   jobProgress: "job-progress",
@@ -129,6 +149,26 @@ export function rebootNow(): Promise<void> {
 
 export function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });
+}
+
+export function listDriverBackups(): Promise<BackupInfo[]> {
+  return invoke<BackupInfo[]>("list_driver_backups");
+}
+
+export function restoreDriverBackup(name: string): Promise<void> {
+  return invoke<void>("restore_driver_backup", { name });
+}
+
+export function openDataFolder(folder: DataFolder): Promise<void> {
+  return invoke<void>("open_data_folder", { folder });
+}
+
+export function getHistory(): Promise<HistoryEntry[]> {
+  return invoke<HistoryEntry[]>("get_history");
+}
+
+export function copyToClipboard(text: string): Promise<void> {
+  return invoke<void>("copy_to_clipboard", { text });
 }
 
 export function onEvent<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {

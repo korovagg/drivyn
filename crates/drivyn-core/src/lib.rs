@@ -8,12 +8,16 @@
 //! - [`install`], [`safety`], [`reboot`] — download/verify/run installers, backups, restart detection;
 //! - [`model`], [`errors`], [`state`], [`paths`], [`log`], [`http`], [`version`], [`decode`] — shared plumbing.
 
+pub mod backups;
+pub mod clipboard;
 pub mod decode;
 pub mod devices;
 pub mod errors;
 pub mod hardware;
+pub mod history;
 pub mod http;
 pub mod install;
+pub mod job;
 pub mod log;
 pub mod model;
 pub mod paths;

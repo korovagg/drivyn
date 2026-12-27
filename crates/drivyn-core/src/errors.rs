@@ -45,6 +45,7 @@ pub enum ErrorCode {
     InstallerSpawnFailed,
     UpdateNotApplied,
     PnputilFailed,
+    DriverRestoreFailed,
     RestorePointFailed,
     OpenUrlBlocked,
     RebootFailed,

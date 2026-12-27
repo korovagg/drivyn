@@ -55,7 +55,7 @@ pub fn backup_dir_name(now: DateTime<Local>) -> String {
     now.format("%Y%m%d-%H%M%S").to_string()
 }
 
-fn is_backup_dir_name(name: &str) -> bool {
+pub fn is_backup_dir_name(name: &str) -> bool {
     name.len() == 15
         && name.as_bytes()[8] == b'-'
         && name.chars().enumerate().all(|(index, ch)| {

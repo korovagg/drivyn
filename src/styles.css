@@ -823,8 +823,18 @@ input[type="checkbox"]:disabled {
 }
 
 .logdrawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 6px 0;
   font-size: 12px;
+}
+
+.logdrawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .logpanel {
@@ -1002,4 +1012,156 @@ input[type="checkbox"]:disabled {
   background: var(--panel);
   color: var(--text);
   font-size: 13px;
+}
+
+.btn-icon {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+.th-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.th-sort-mark {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+.th-sort-active .th-sort-mark {
+  color: var(--accent);
+}
+
+.status-retry {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+.setting-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.setting-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ignored-list,
+.backup-list,
+.history-list {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.ignored-row,
+.backup-row,
+.history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.ignored-row:first-child,
+.backup-row:first-child,
+.history-row:first-child {
+  border-top: none;
+}
+
+.ignored-name {
+  overflow-wrap: anywhere;
+}
+
+.modal-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.modal-note {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(22, 163, 74, 0.12);
+  font-size: 12px;
+}
+
+.modal-error {
+  margin-bottom: 10px;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.backups-modal,
+.history-modal {
+  width: min(560px, 100%);
+}
+
+.update-notes-modal {
+  width: min(620px, 100%);
+}
+
+.update-notes-text {
+  max-height: 55vh;
+}
+
+.backup-list,
+.history-list {
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.backup-info,
+.history-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.backup-name,
+.history-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.backup-meta,
+.history-versions,
+.history-time,
+.history-code {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.backup-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
 }

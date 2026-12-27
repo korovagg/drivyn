@@ -57,6 +57,20 @@ wingetcreate update Korowin.Drivyn --version <new version> --urls https://github
 
 This updates the version, installer URL and SHA-256 automatically and opens a pull request.
 
+## Automatic manifest updates
+
+`.github/workflows/winget.yml` runs when a GitHub Release is published (or manually via
+`workflow_dispatch`). It installs `wingetcreate` and runs `wingetcreate update --submit` with the
+installer URL and the release version. To enable it, add a repository secret:
+
+- `WINGET_TOKEN` — a classic GitHub personal access token with the `public_repo` scope (the
+  workflow token cannot open pull requests in `microsoft/winget-pkgs`).
+
+Without the secret the workflow only prints a notice and the manifest is updated manually. The
+automatic update requires `Korowin.Drivyn` to already be present in `microsoft/winget-pkgs`; while
+the first manifest is still in review, update the PR manually with the API steps or
+`wingetcreate update` locally.
+
 ## Notes
 
 - `InstallerSwitches.Silent = /S` and `SilentWithProgress = /S` are the standard NSIS switches;

@@ -2,26 +2,37 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SUPPORTED_LANGUAGES, normalizeLanguageSetting, type LanguageSetting } from "../i18n";
+import { ignoredKey, type IgnoredUpdate } from "../lib/preferences";
 import type { ThemeSetting } from "../theme";
 
 interface SettingsDialogProps {
   open: boolean;
   theme: ThemeSetting;
   language: LanguageSetting;
+  autoScan: boolean;
+  ignoredUpdates: IgnoredUpdate[];
   onThemeChange: (theme: ThemeSetting) => void;
   onLanguageChange: (language: LanguageSetting) => void;
+  onAutoScanChange: (enabled: boolean) => void;
+  onRestoreIgnored: (entry: IgnoredUpdate) => void;
+  onClearIgnored: () => void;
   onClose: () => void;
 }
 
 const THEMES: ThemeSetting[] = ["system", "light", "dark"];
 
-/** Modal settings dialog with the theme and language choices (applied immediately). */
+/** Modal settings dialog: theme, language, startup checks and ignored updates. */
 export function SettingsDialog({
   open,
   theme,
   language,
+  autoScan,
+  ignoredUpdates,
   onThemeChange,
   onLanguageChange,
+  onAutoScanChange,
+  onRestoreIgnored,
+  onClearIgnored,
   onClose,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
@@ -60,7 +71,7 @@ export function SettingsDialog({
         }
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="modal-head">
           <h2 id="settings-title">{t("settings.title")}</h2>
           <button
@@ -68,8 +79,8 @@ export function SettingsDialog({
             type="button"
             className="modal-close"
             onClick={onClose}
-            aria-label={t("settings.close")}
-            title={t("settings.close")}
+            aria-label={t("actions.close")}
+            title={t("actions.close")}
           >
             ✕
           </button>
@@ -112,6 +123,46 @@ export function SettingsDialog({
               </option>
             ))}
           </select>
+        </section>
+
+        <section className="setting-group">
+          <label className="setting-toggle">
+            <input
+              type="checkbox"
+              checked={autoScan}
+              onChange={(event) => onAutoScanChange(event.target.checked)}
+            />
+            <span>{t("settings.autoScan")}</span>
+          </label>
+        </section>
+
+        <section className="setting-group">
+          <div className="setting-label">{t("settings.ignoredTitle")}</div>
+          {ignoredUpdates.length === 0 ? (
+            <p className="setting-text">{t("settings.ignoredEmpty")}</p>
+          ) : (
+            <>
+              <ul className="ignored-list">
+                {ignoredUpdates.map((entry) => (
+                  <li key={ignoredKey(entry.id, entry.version)} className="ignored-row">
+                    <span className="ignored-name">
+                      {entry.name} <span className="muted">{entry.version}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onRestoreIgnored(entry)}
+                    >
+                      {t("settings.showAgain")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onClearIgnored}>
+                {t("settings.clearIgnored")}
+              </button>
+            </>
+          )}
         </section>
       </div>
     </div>

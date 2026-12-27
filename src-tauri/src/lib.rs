@@ -7,8 +7,8 @@
 pub mod commands;
 
 pub use drivyn_core::{
-    decode, devices, errors, hardware, http, install, log, model, paths, reboot, safety, state,
-    vendors, version, winget, wua,
+    backups, clipboard, decode, devices, errors, hardware, history, http, install, job, log, model,
+    paths, reboot, safety, state, vendors, version, winget, wua,
 };
 
 use crate::http::Http;
@@ -34,7 +34,12 @@ pub fn run() {
             commands::check_updates,
             commands::install_items,
             commands::reboot_now,
-            commands::open_url
+            commands::open_url,
+            commands::list_driver_backups,
+            commands::restore_driver_backup,
+            commands::open_data_folder,
+            commands::get_history,
+            commands::copy_to_clipboard
         ])
         .run(tauri::generate_context!())
         .expect("error while running Drivyn");
