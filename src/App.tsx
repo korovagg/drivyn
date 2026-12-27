@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 
+import { DismissButton } from "./components/DismissButton";
 import { ErrorText } from "./components/ErrorText";
 import { ItemTable } from "./components/ItemTable";
 import { SettingsDialog } from "./components/SettingsDialog";
@@ -542,11 +543,7 @@ export default function App() {
         {showUpdateInfo ? (
           <div className="banner banner-ok" role="status">
             <div className="banner-text">{t("updater.upToDate")}</div>
-            <div className="banner-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={updater.dismiss}>
-                {t("actions.dismiss")}
-              </button>
-            </div>
+            <DismissButton onClick={updater.dismiss} />
           </div>
         ) : null}
 
@@ -590,11 +587,7 @@ export default function App() {
                   : t("safety.restorePointDone")}
               </span>
             </div>
-            <div className="banner-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSafety(null)}>
-                {t("actions.dismiss")}
-              </button>
-            </div>
+            <DismissButton onClick={() => setSafety(null)} />
           </div>
         ) : null}
 
@@ -603,11 +596,7 @@ export default function App() {
             <div className="banner-text">
               <ErrorText error={scanError} showDetail />
             </div>
-            <div className="banner-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setScanError(null)}>
-                {t("actions.dismiss")}
-              </button>
-            </div>
+            <DismissButton onClick={() => setScanError(null)} />
           </div>
         ) : null}
 
@@ -616,11 +605,7 @@ export default function App() {
             <div className="banner-text">
               <ErrorText error={jobError} showDetail />
             </div>
-            <div className="banner-actions">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setJobError(null)}>
-                {t("actions.dismiss")}
-              </button>
-            </div>
+            <DismissButton onClick={() => setJobError(null)} />
           </div>
         ) : null}
 

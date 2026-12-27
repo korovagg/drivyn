@@ -130,10 +130,8 @@
     "themeSystem": "System",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "themeHint": "System follows the Windows app theme (light or dark) and switches with it.",
     "language": "Language",
-    "languageAuto": "Auto (system language)",
-    "languageHint": "Auto shows Russian when Windows is in Russian and English otherwise."
+    "languageAuto": "Auto (system language)"
   },
   "errors": {
     "details": "Details: {{detail}}",

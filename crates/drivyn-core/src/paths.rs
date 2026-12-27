@@ -1,9 +1,10 @@
-//! Filesystem locations. Everything machine-wide lives under `%ProgramData%\Drivyn`
-//! (the app always runs elevated). `DRIVYN_DATA_DIR` overrides the root for development and tests.
+//! Filesystem locations. Everything Drivyn writes (logs, downloads, driver backups) lives in the
+//! folder the program is installed in (`C:\Program Files\Drivyn\…` for the installed app), so no
+//! data is scattered into `%ProgramData%`. `DRIVYN_DATA_DIR` overrides the root for development
+//! and tests.
 
 use std::path::{Path, PathBuf};
 
-pub const APP_DIR_NAME: &str = "Drivyn";
 pub const LOG_FILE_NAME: &str = "drivyn.log";
 pub const LOG_ROTATED_NAME: &str = "drivyn.log.1";
 /// Size at which the log is rotated on startup.
@@ -11,16 +12,21 @@ pub const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
 /// How many driver backup snapshots are kept.
 pub const BACKUPS_TO_KEEP: usize = 3;
 
+/// The folder that contains the running executable (the installation folder).
+pub fn exe_dir() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.parent().map(Path::to_path_buf)
+}
+
+/// Root folder for logs, downloads and driver backups: the installation folder (next to the exe),
+/// unless `DRIVYN_DATA_DIR` is set.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("DRIVYN_DATA_DIR") {
         if !dir.is_empty() {
             return PathBuf::from(dir);
         }
     }
-    let program_data = std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
-    program_data.join(APP_DIR_NAME)
+    exe_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
 pub fn logs_dir() -> PathBuf {
@@ -55,10 +61,27 @@ mod tests {
     }
 
     #[test]
-    fn data_dir_ends_with_app_name_without_override() {
-        // Note: tests run in parallel; only assert the suffix when no override is set.
+    fn data_dir_defaults_to_the_folder_with_the_executable() {
+        // Note: tests run in parallel; only assert the default when no override is set.
         if std::env::var_os("DRIVYN_DATA_DIR").is_none() {
-            assert_eq!(data_dir().file_name().unwrap(), APP_DIR_NAME);
+            let expected = std::env::current_exe()
+                .expect("current exe")
+                .parent()
+                .expect("exe parent")
+                .to_path_buf();
+            assert_eq!(data_dir(), expected);
+            assert_eq!(exe_dir().as_deref(), Some(expected.as_path()));
+        }
+    }
+
+    #[test]
+    fn data_dir_contains_no_program_data_segment() {
+        if std::env::var_os("DRIVYN_DATA_DIR").is_none() {
+            let lower = data_dir().to_string_lossy().to_ascii_lowercase();
+            assert!(
+                !lower.contains("programdata"),
+                "unexpected data dir: {lower}"
+            );
         }
     }
 }

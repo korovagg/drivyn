@@ -42,6 +42,12 @@ pub const PAGE_USER_AGENT: &str = concat!(
     env!("CARGO_PKG_VERSION")
 );
 
+/// Akamai (`drivers.amd.com`) redirects download requests to the "Download-Incomplete" FAQ page
+/// unless a same-site `Referer` is sent: without it the CDN answers `302` to
+/// `https://www.amd.com/en/resources/support-articles/faqs/Download-Incomplete.html`; with
+/// `Referer: https://www.amd.com/` it serves the installer (`200 application/octet-stream`).
+pub const DOWNLOAD_REFERER: &str = "https://www.amd.com/";
+
 async fn fetch_page(http: &Http, url: &str) -> AppResult<String> {
     let bytes = http
         .get_bytes_with_user_agent(url, ALLOWED_HOSTS, MAX_PAGE_BYTES, Some(PAGE_USER_AGENT))
@@ -382,6 +388,50 @@ mod tests {
             installed_adrenalin_version(),
             installed_chipset_version()
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "queries live drivers.amd.com"]
+    async fn live_chipset_download_requires_and_accepts_referer() {
+        let client = reqwest::Client::builder()
+            .user_agent(PAGE_USER_AGENT)
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(std::time::Duration::from_secs(25))
+            .build()
+            .expect("client");
+        let url = "https://drivers.amd.com/drivers/amd_chipset_software_8.11.26.148.exe";
+
+        let without = client
+            .get(url)
+            .send()
+            .await
+            .expect("request without referer");
+        eprintln!(
+            "without referer: {} location={:?}",
+            without.status(),
+            without.headers().get("location")
+        );
+        assert!(without.status().is_redirection());
+
+        let with = client
+            .get(url)
+            .header(reqwest::header::REFERER, DOWNLOAD_REFERER)
+            .header(reqwest::header::RANGE, "bytes=0-15")
+            .send()
+            .await
+            .expect("request with referer");
+        let content_type = with
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        eprintln!(
+            "with referer: {} content-type={content_type}",
+            with.status()
+        );
+        assert!(with.status().is_success());
+        assert!(content_type.starts_with("application/octet-stream"));
     }
 
     #[cfg(windows)]

@@ -43,7 +43,7 @@ The installer is per-machine: Drivyn is installed to `Program Files\Drivyn` for 
 
 Before the first driver install of a job Drivyn:
 
-1. exports all third-party drivers to `C:\ProgramData\Drivyn\driver-backups\<timestamp>` with `pnputil /export-driver * <folder>` (the three newest snapshots are kept);
+1. exports all third-party drivers to `<Drivyn folder>\driver-backups\<timestamp>` (for the installer that is `C:\Program Files\Drivyn\driver-backups\<timestamp>`) with `pnputil /export-driver * <folder>` (the three newest snapshots are kept);
 2. tries to create a System Restore point with `Checkpoint-Computer`.
 
 If the driver export fails, driver items are skipped (program updates still run). A failed restore point is only a warning.
@@ -51,16 +51,20 @@ If the driver export fails, driver items are skipped (program updates still run)
 ### Restoring a driver from the backup
 
 ```powershell
-pnputil /add-driver "C:\ProgramData\Drivyn\driver-backups\<timestamp>\*.inf" /subdirs /install
+pnputil /add-driver "C:\Program Files\Drivyn\driver-backups\<timestamp>\*.inf" /subdirs /install
 ```
 
 Or open Device Manager → the device → **Update driver** → **Browse** → the backup folder.
 
 ### Where Drivyn keeps its files
 
-- `C:\ProgramData\Drivyn\logs\drivyn.log` — log (rotated to `drivyn.log.1` at 5 MB).
-- `C:\ProgramData\Drivyn\downloads\` — downloaded vendor installers (removed after installation).
-- `C:\ProgramData\Drivyn\driver-backups\` — the last three driver snapshots.
+Everything Drivyn writes stays inside the folder the program is installed in (next to `drivyn.exe`; for the installer that is `C:\Program Files\Drivyn\`). Nothing is written to `%ProgramData%`; the only system-wide record is the standard uninstall entry created by the installer.
+
+- `logs\drivyn.log` — log (rotated to `drivyn.log.1` at 5 MB).
+- `downloads\` — downloaded vendor installers (removed after installation).
+- `driver-backups\` — the last three driver snapshots.
+
+> Earlier builds kept this data in `C:\ProgramData\Drivyn`. That folder is no longer used and can be deleted manually.
 
 ## Privacy and network endpoints
 
@@ -93,28 +97,29 @@ are requested with a Chrome-compatible agent that still ends with `Drivyn/<versi
 
 ## Testing status and known limitations
 
-Drivyn 0.1.0 was developed and tested on **one physical machine**. No virtual machines, clean Windows installs, other GPUs or other hardware were available, so the list below is deliberately explicit about what was and was not verified.
+Drivyn 0.1.x was developed and tested on **one physical machine**. No virtual machines, clean Windows installs, other GPUs or other hardware were available, so the list below is deliberately explicit about what was and was not verified.
 
 **Test machine:** Windows 11 x64 (build 26100, Russian display language), AMD Ryzen 5 5600 on an AM4 B550 board, NVIDIA GeForce GTX 1060 6GB (driver 582.78), 30 third-party device drivers, `winget` v1.30.320.
 
 **Verified on that machine:**
 - Scanning in the real app: Windows Update driver search (no pending driver updates there), NVIDIA adapter (GTX 1060 reported as up to date, 582.78 → 582.78), AMD adapter (live AMD Chipset Software offer 7.09.23.2230 → 8.11.26.148 with the AM4 B550 details link), Intel DSA feed parsing against the live feed (no Intel devices are present), winget scan and inventory (29 available upgrades, 94 winget-managed packages), the “up to date” device list (Realtek High Definition Audio, TP-Link Bluetooth USB Adapter, Realtek PCIe GbE).
 - Updating a program through the UI: WizTree 4.34 → 4.35 via `winget upgrade`; the item moved to “Up to date” without a re-scan.
+- Safety step of a real driver update attempt (AMD Chipset 8.11.26.148, 0.1.0): driver export with `pnputil` (`driver-backups\20261227-173524`, then in `C:\ProgramData\Drivyn`) and the System Restore point were both created successfully. The download then failed because AMD's CDN redirected to a “Download-Incomplete” page without a `Referer`; 0.1.1 fixes the download headers and moves all data next to the executable.
+- 0.1.0 also exposed UX issues that 0.1.1 fixes: clipped Russian search placeholder, missing language “Auto” (now default), no theme settings (now a Settings dialog with System/Light/Dark and Auto/English/Русский, without the hint texts), only one entry in “Up to date” for drivers (now also lists third-party hardware checked through Windows Update and supports search), and text dismiss buttons (now an ✕ icon). These fixes are covered by unit/live tests and a local build; they were not re-run manually end to end before publishing 0.1.1.
 - Interface: English, Russian and Auto language modes, System/Light/Dark theme and language in the Settings dialog, search, log drawer.
 - Local builds: NSIS installer and updater signature (`.sig`); the exe and installer embed the `requireAdministrator` manifest.
-- Release pipeline: GitHub Actions `CI` (push to `main`) and `Release` (tag `v0.1.0`) passed; the published release contains `Drivyn_0.1.0_x64-setup.exe` (2.65 MB), its `.sig` and `latest.json`; `https://github.com/korovagg/drivyn/releases/latest/download/latest.json` responds with version `0.1.0`, and the asset link inside it returns the installer (`Accept: application/octet-stream`).
+- Release pipeline: GitHub Actions `CI` (push to `main`) and `Release` (tags `v0.1.0`, `v0.1.1`) passed; each published release contains the NSIS installer, its `.sig` and `latest.json`; `https://github.com/korovagg/drivyn/releases/latest/download/latest.json` responds with version `0.1.1`, and the asset link inside it returns the installer (`Accept: application/octet-stream`).
 
 **Not verified (use with care):**
 - Installing or uninstalling from the NSIS installer on a clean machine (Program Files / HKLM uninstall entry, Start Menu shortcut, uninstall) and running on Windows 10; only the portable build output (`target\release\drivyn.exe`) was launched during development, and the installer published in the release was not run.
 - Applying a self-update from an older installed version to a newer one (the release artifacts, signature file and `latest.json` are in place and reachable, but no newer release existed yet to exercise the full download → verify → install → relaunch flow).
 - Installing drivers through Windows Update: no pending Windows Update drivers were available on the test machine, so the `IUpdateInstaller` path was not executed.
-- Vendor driver installation end to end: the AMD chipset update was offered but not installed through Drivyn; NVIDIA's silent flags (`-s -noreboot`) were not exercised against a real installer; Intel installers and AMD Radeon/Adrenalin were not tested (no such hardware).
-- Driver backup (`pnputil /export-driver`) and System Restore point creation inside a real driver update job (the step is implemented and its arguments are unit-tested, but the complete driver update flow was not carried out).
+- Vendor driver installation end to end: the only attempt (AMD Chipset in 0.1.0) stopped at the download step described above. The fixed download headers were verified against the live CDN with a partial range request through the same HTTP stack, and the AMD page itself serves the installer, but the complete AMD driver installation (download → signature check → installer wizard → result) has not been repeated yet. NVIDIA's silent flags (`-s -noreboot`) were not exercised against a real installer; Intel installers and AMD Radeon/Adrenalin were not tested (no such hardware).
 - A failed `winget` update while the target program is running: the failure itself was seen during testing, but the specific “program is running” message was added afterwards and not re-checked by reproducing that case.
 - Other hardware and Windows builds: laptops/OEM drivers, other GPUs/audio/network chips, Windows 10, ARM64, corporate WSUS/policy environments.
 - The winget manifest was validated by `wingetcreate` and submitted as [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904); it was still open (not merged) at the time of writing, so `winget install Korowin.Drivyn` has not been run yet.
 
-If something goes wrong in one of the unverified areas, please open an issue with the relevant lines from `C:\ProgramData\Drivyn\logs\drivyn.log`.
+If something goes wrong in one of the unverified areas, please open an issue with the relevant lines from `logs\drivyn.log` in the Drivyn folder (for the installer: `C:\Program Files\Drivyn\logs\drivyn.log`).
 
 ## Build from source
 
@@ -148,7 +153,7 @@ pnpm tauri build
 
 Useful environment variables for development:
 
-- `DRIVYN_DATA_DIR` — override `C:\ProgramData\Drivyn` (logs, downloads, backups).
+- `DRIVYN_DATA_DIR` — override the data root (logs, downloads, backups); by default they live in the folder that contains the executable.
 - `DRIVYN_SIGNATURE_PATH` — used internally by the PowerShell signature check.
 - `DRIVYN_WINGET_PATH` — override the `winget.exe` location.
 - `RUST_LOG` — log filter (default `info`).

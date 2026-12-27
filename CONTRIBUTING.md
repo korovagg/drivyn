@@ -4,7 +4,7 @@ Thanks for wanting to help! Bug reports, fixes, new vendor knowledge and transla
 
 ## Before you start
 
-- For bugs, open an issue using the bug report template and include your Windows version, Drivyn version, affected hardware/vendor and the relevant lines from `C:\ProgramData\Drivyn\logs\drivyn.log`.
+- For bugs, open an issue using the bug report template and include your Windows version, Drivyn version, affected hardware/vendor and the relevant lines from `logs\drivyn.log` in the Drivyn folder (for the installer: `C:\Program Files\Drivyn\logs\drivyn.log`).
 - For security problems, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 - For larger changes (new vendor adapter, new UI area), please open an issue first so the approach can be discussed.
 

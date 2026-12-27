@@ -93,7 +93,6 @@ export function SettingsDialog({
               </button>
             ))}
           </div>
-          <p className="setting-hint">{t("settings.themeHint")}</p>
         </section>
 
         <section className="setting-group">
@@ -113,7 +112,6 @@ export function SettingsDialog({
               </option>
             ))}
           </select>
-          <p className="setting-hint">{t("settings.languageHint")}</p>
         </section>
       </div>
     </div>

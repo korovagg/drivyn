@@ -281,6 +281,7 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
             let on_line = move |line: String| {
                 let _ = app_lines.emit(EVENT_LOG_LINE, format!("[winget] {line}"));
             };
+            emit_log(app, &format!("winget: upgrading {package_id}"));
             emit_job(
                 app,
                 JobProgress::message(&id, JobPhase::Downloading, "wingetUpdating", package_id),
@@ -306,14 +307,23 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
         } => {
             let app_phase = app.clone();
             let id_phase = id.clone();
+            let update_label = update_id.clone();
             let on_phase = move |phase: WuaPhase| {
                 let job_phase = match phase {
                     WuaPhase::Downloading => JobPhase::Downloading,
                     WuaPhase::Installing => JobPhase::Installing,
                 };
+                emit_log(
+                    &app_phase,
+                    &format!("windows update: {phase:?} update {update_label}"),
+                );
                 let _ =
                     app_phase.emit(EVENT_JOB_PROGRESS, JobProgress::phase(&id_phase, job_phase));
             };
+            emit_log(
+                app,
+                &format!("windows update: installing update {update_id}"),
+            );
             let descriptor = WuaDescriptor {
                 update_id: update_id.clone(),
                 revision: *revision,
@@ -341,7 +351,17 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
         } => {
             let hosts = vendors::allowed_hosts(*vendor);
             let dest = install::download_path(&id);
+            // AMD's download CDN redirects to a "Download-Incomplete" FAQ page unless a same-site
+            // Referer is sent; the vendor-specific headers are applied to that download only.
+            let headers = match vendor {
+                Vendor::Amd => crate::http::DownloadHeaders {
+                    user_agent: Some(vendors::amd::PAGE_USER_AGENT),
+                    referer: Some(vendors::amd::DOWNLOAD_REFERER),
+                },
+                _ => crate::http::DownloadHeaders::default(),
+            };
 
+            emit_log(app, &format!("downloading: {download_url}"));
             emit_job(
                 app,
                 JobProgress::percent(&id, JobPhase::Downloading, Some(0)),
@@ -375,12 +395,19 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
             let download_result = app
                 .state::<AppState>()
                 .http
-                .download_to_file(download_url, hosts, &dest, on_progress)
+                .download_to_file(download_url, hosts, &dest, headers, on_progress)
                 .await;
-            if let Err(err) = download_result {
-                remove_quietly(&dest);
-                return Err(ItemFailure::failed(err));
-            }
+            let downloaded_bytes = match download_result {
+                Ok(bytes) => bytes,
+                Err(err) => {
+                    remove_quietly(&dest);
+                    return Err(ItemFailure::failed(err));
+                }
+            };
+            emit_log(
+                app,
+                &format!("downloaded {downloaded_bytes} bytes to {}", dest.display()),
+            );
 
             emit_job(app, JobProgress::phase(&id, JobPhase::Verifying));
             if let Some(expected) = sha1 {
@@ -391,7 +418,7 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
                 })
                 .await;
                 match verified {
-                    Ok(Ok(())) => {}
+                    Ok(Ok(())) => emit_log(app, "sha1 verified"),
                     Ok(Err(err)) => {
                         remove_quietly(&dest);
                         return Err(ItemFailure::failed(err));
@@ -405,11 +432,22 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
                     }
                 }
             }
-            if let Err(err) = install::verify_authenticode(&dest, *vendor).await {
-                remove_quietly(&dest);
-                return Err(ItemFailure::failed(err));
+            match install::verify_authenticode(&dest, *vendor).await {
+                Ok(info) => emit_log(app, &format!("signature verified: {}", info.subject)),
+                Err(err) => {
+                    remove_quietly(&dest);
+                    return Err(ItemFailure::failed(err));
+                }
             }
 
+            emit_log(
+                app,
+                &format!(
+                    "launching installer: {} (arguments: {:?})",
+                    dest.display(),
+                    silent_args
+                ),
+            );
             if *interactive {
                 emit_job(
                     app,
@@ -430,9 +468,18 @@ async fn run_item(app: &AppHandle, cached: &CachedItem) -> Result<ItemOutcome, I
             let outcome = install::run_installer(&dest, silent_args.as_deref(), &on_line).await;
             remove_quietly(&dest);
             match outcome {
-                Ok(outcome) => Ok(ItemOutcome {
-                    reboot_required: outcome.reboot_required,
-                }),
+                Ok(outcome) => {
+                    emit_log(
+                        app,
+                        &format!(
+                            "installer finished (restart required: {})",
+                            outcome.reboot_required
+                        ),
+                    );
+                    Ok(ItemOutcome {
+                        reboot_required: outcome.reboot_required,
+                    })
+                }
                 Err(err) => Err(ItemFailure::failed(err)),
             }
         }
@@ -492,6 +539,22 @@ pub async fn install_items(
                 AppError::with_detail(ErrorCode::Internal, format!("safety task failed: {err}"))
             })?;
         drivers_blocked = outcome.report.backup_error.is_some();
+        if let Some(dir) = &outcome.report.backup_dir {
+            emit_log(&app, &format!("safety: drivers exported to {dir}"));
+        }
+        if let Some(err) = &outcome.report.backup_error {
+            emit_log(&app, &format!("safety: driver export failed: {err}"));
+        }
+        match &outcome.report.restore_point_error {
+            Some(err) => emit_log(
+                &app,
+                &format!("safety: restore point was not created: {err}"),
+            ),
+            None if outcome.report.backup_error.is_none() => {
+                emit_log(&app, "safety: restore point created");
+            }
+            None => {}
+        }
         let _ = app.emit(EVENT_SAFETY_REPORT, &outcome.report);
         safety_report = Some(outcome.report);
     }
@@ -504,6 +567,15 @@ pub async fn install_items(
         let id = cached.item.id.clone();
         let is_driver = cached.item.kind == ItemKind::Driver;
         if is_driver && (drivers_blocked || driver_part_stopped) {
+            let reason = if driver_part_stopped {
+                "a previous driver update requested a restart"
+            } else {
+                "the driver backup failed"
+            };
+            emit_log(
+                &app,
+                &format!("skipping driver {}: {reason}", cached.item.name),
+            );
             let result = ItemResult {
                 id: id.clone(),
                 status: ItemStatus::Skipped,
@@ -516,9 +588,11 @@ pub async fn install_items(
         }
 
         tracing::info!("installing {id}");
+        emit_log(&app, &format!("installing: {}", cached.item.name));
         emit_job(&app, JobProgress::phase(&id, JobPhase::Preparing));
         match run_item(&app, &cached).await {
             Ok(outcome) => {
+                emit_log(&app, &format!("done: {}", cached.item.name));
                 emit_job(&app, JobProgress::phase(&id, JobPhase::Done));
                 let result = ItemResult {
                     id: id.clone(),
@@ -529,6 +603,10 @@ pub async fn install_items(
                 status_by_id.insert(id, result);
                 if outcome.reboot_required {
                     reboot_required = true;
+                    emit_log(
+                        &app,
+                        &format!("restart required to finish: {}", cached.item.name),
+                    );
                     if is_driver {
                         driver_part_stopped = true;
                         tracing::info!(
@@ -543,6 +621,16 @@ pub async fn install_items(
                 } else {
                     JobPhase::Failed
                 };
+                match &failure.error {
+                    Some(err) => emit_log(&app, &format!("failed: {}: {err}", cached.item.name)),
+                    None => emit_log(
+                        &app,
+                        &format!(
+                            "skipped: {} (already up to date or pinned)",
+                            cached.item.name
+                        ),
+                    ),
+                }
                 let mut progress = JobProgress::phase(&id, phase);
                 progress.error = failure.error.clone();
                 emit_job(&app, progress);
@@ -582,6 +670,14 @@ pub async fn install_items(
         "install job finished: {} result(s), reboot required: {}",
         summary.results.len(),
         summary.reboot_required
+    );
+    emit_log(
+        &app,
+        &format!(
+            "job finished: {} result(s), restart required: {}",
+            summary.results.len(),
+            summary.reboot_required
+        ),
     );
     Ok(summary)
 }

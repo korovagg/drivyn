@@ -43,6 +43,17 @@ right package for the detected GPU and Ryzen chipset. The Authenticode signer ce
 `O` attribute must exactly equal `Advanced Micro Devices, Inc.` or `Advanced Micro Devices`
 (substring matches are rejected; see `subject_matches_vendor` in `install.rs`).
 
+## Download requests to drivers.amd.com
+
+The download CDN (Akamai) redirects requests **without a same-site `Referer`** to
+`https://www.amd.com/en/resources/support-articles/faqs/Download-Incomplete.html` (HTTP 302), whatever
+the User-Agent (a real 0.1.0 bug: the AMD chipset download ended on that FAQ page). With
+`Referer: https://www.amd.com/` the CDN serves the installer itself — `200`, `Content-Type:
+application/octet-stream`, `Content-Length: 82193808` for the 8.11.26.148 chipset package. Drivyn sends
+that Referer plus the browser-compatible AMD user agent for AMD downloads only (`DownloadHeaders` in
+`http.rs`, `DOWNLOAD_REFERER` in `vendors/amd.rs`). As a safety net, `download_to_file` rejects
+`text/html` responses instead of saving an HTML page as an installer.
+
 ## Ryzen chipset
 
 The chipset package is the same across chipsets of a platform, so the "Details" link is chosen from

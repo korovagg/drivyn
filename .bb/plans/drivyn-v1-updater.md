@@ -421,6 +421,18 @@ The user ran the app on an AM4 B550 / Ryzen 5 5600 / GTX 1060 machine and report
 
 Verification after the fixes: `cargo fmt`/`clippy -D warnings` clean on both crates; `drivyn-core` unit tests **93 passed, 0 failed, 8 ignored**; all 8 live ignored tests pass (NVIDIA now returns 1 up-to-date entry 582.78 → 582.78; AMD chipset offer details URL = `.../chipsets/am4/b550.html`; winget inventory 223 installed rows, 94 winget-source; 29 upgradable after the user updated WizTree); `pnpm check` (121 keys, 2 locales), `pnpm typecheck`, `pnpm test` (10), `pnpm build` OK; NSIS installer rebuilt with the updater key.
 
+## 16. Post-0.1.0 user testing → 0.1.1 (2026-12-27)
+
+User tried 0.1.0 (settings dialog, AMD chipset update) and asked for four changes; all shipped in **0.1.1**:
+
+1. **Settings hints removed** (screenshot red boxes): `settings.themeHint` / `settings.languageHint` keys and `setting-hint` paragraphs deleted (134 keys left).
+2. **Data moved next to the exe.** `paths::data_dir()` = `DRIVYN_DATA_DIR` override or the folder containing the running executable (`exe_dir()`), not `%ProgramData%\Drivyn`. Installed app: `C:\Program Files\Drivyn\{logs,downloads,driver-backups}\…`; portable/dev runs write next to `drivyn.exe`. Old `C:\ProgramData\Drivyn` is no longer used. README/SECURITY/CONTRIBUTING/issue template updated.
+3. **AMD download fix.** The chipset download failed with `Сетевой запрос не удался … Download-Incomplete.html`: `drivers.amd.com` (Akamai) returns `302 → https://www.amd.com/en/resources/support-articles/faqs/Download-Incomplete.html` for every request without a same-site `Referer` (regardless of UA), and `200/206 application/octet-stream` (82,193,808 bytes) with `Referer: https://www.amd.com/`. `http.rs`: `get_following` accepts `referer`, new `DownloadHeaders { user_agent, referer }`, `download_to_file(..., headers, on_progress)` rejects `text/html` responses (`is_html_content_type`) instead of saving an HTML page as an installer. `vendors/amd.rs`: `DOWNLOAD_REFERER = "https://www.amd.com/"`; `commands.rs` applies `DownloadHeaders { PAGE_USER_AGENT, DOWNLOAD_REFERER }` for `Vendor::Amd` downloads only. Live test `live_chipset_download_requires_and_accepts_referer` (reqwest, same TLS stack): 302 without referer, 206 octet-stream with it. The earlier attempt had already proven the safety step works: `pnputil` export + `Checkpoint-Computer` restore point succeeded.
+4. **Log drawer more useful.** `emit_log` now also writes: safety results (exported dir, export failure, restore point created/not created), `installing: <name>`, `downloading: <url>`, `downloaded N bytes → path`, `sha1 verified`, `signature verified: <subject>`, `launching installer: <path> (arguments: …)`, `installer finished (restart required: …)`, `done/skipped/failed: <name> …`, `restart required to finish: <name>`, `job finished: …`, WUA phases, winget upgrade start, driver skips with reasons.
+5. **Dismiss buttons → ✕ icon.** New `src/components/DismissButton.tsx` (aria-label/title from `actions.dismiss`), used for update-info, safety, scan-error and job-error banners; `.banner { align-items: center; }` + `.banner-dismiss` (28×28 grid, `align-self: center`) so the ✕ sits vertically centered.
+
+Version bumped to **0.1.1** in the four files (locks updated). Checks before the release: `cargo fmt`/`clippy -D warnings` clean both crates; `drivyn-core`: **99 passed, 0 failed, 10 ignored**; live referer test passed; `pnpm check` (134 keys), `pnpm typecheck`, `pnpm test` (23), `pnpm build` OK.
+
 ## 15. Release 0.1.0 (2026-12-27)
 
 - `git init` → first commit `4cac82a`; GitHub repo **github.com/korovagg/drivyn** created public via `gh` (issues/PR templates, topics, MIT). CI (`ci.yml`) passed on `main` (4m39s).

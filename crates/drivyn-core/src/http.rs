@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use reqwest::header::LOCATION;
+use reqwest::header::{CONTENT_TYPE, LOCATION, REFERER};
 use reqwest::StatusCode;
 use url::Url;
 
@@ -100,6 +100,7 @@ impl Http {
         allow: &[&str],
         timeout: Option<Duration>,
         user_agent: Option<&str>,
+        referer: Option<&str>,
     ) -> AppResult<reqwest::Response> {
         let mut current = Url::parse(url).map_err(|err| {
             AppError::with_detail(
@@ -115,6 +116,9 @@ impl Http {
             }
             if let Some(user_agent) = user_agent {
                 request = request.header(reqwest::header::USER_AGENT, user_agent);
+            }
+            if let Some(referer) = referer {
+                request = request.header(REFERER, referer);
             }
             let response = request.send().await.map_err(|err| {
                 AppError::with_detail(ErrorCode::HttpFailed, format!("{current}: {err}"))
@@ -173,7 +177,9 @@ impl Http {
         max_bytes: usize,
         user_agent: Option<&str>,
     ) -> AppResult<Vec<u8>> {
-        let response = self.get_following(url, allow, None, user_agent).await?;
+        let response = self
+            .get_following(url, allow, None, user_agent, None)
+            .await?;
         if let Some(length) = response.content_length() {
             if length > max_bytes as u64 {
                 return Err(AppError::with_detail(
@@ -198,17 +204,42 @@ impl Http {
         Ok(body)
     }
 
-    /// Streams `url` into `dest`, reporting `(downloaded, total)` progress.
+    /// Streams `url` into `dest`, reporting `(downloaded, total)` progress. `headers` carries
+    /// vendor-specific requirements (AMD's CDN needs a same-site `Referer`).
     pub async fn download_to_file(
         &self,
         url: &str,
         allow: &[&str],
         dest: &Path,
+        headers: DownloadHeaders<'_>,
         mut on_progress: impl FnMut(u64, Option<u64>),
     ) -> AppResult<u64> {
         let response = self
-            .get_following(url, allow, Some(DOWNLOAD_TIMEOUT), None)
+            .get_following(
+                url,
+                allow,
+                Some(DOWNLOAD_TIMEOUT),
+                headers.user_agent,
+                headers.referer,
+            )
             .await?;
+        // Never save an HTML page (for example a vendor "download incomplete" help page) as if it
+        // were an installer: fail early with the final URL in the detail.
+        let content_type = response
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        if is_html_content_type(&content_type) {
+            return Err(AppError::with_detail(
+                ErrorCode::DownloadFailed,
+                format!(
+                    "expected the installer file, but {} returned an HTML page (Content-Type: {content_type})",
+                    response.url()
+                ),
+            ));
+        }
         let total = response.content_length();
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)?;
@@ -239,6 +270,22 @@ impl Http {
         on_progress(downloaded, total);
         Ok(downloaded)
     }
+}
+
+/// Extra request headers for downloads. AMD's download CDN redirects requests to a
+/// "Download-Incomplete" FAQ page unless a same-site `Referer` is sent.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DownloadHeaders<'a> {
+    pub user_agent: Option<&'a str>,
+    pub referer: Option<&'a str>,
+}
+
+/// True for HTML responses, which are never valid installer downloads.
+pub fn is_html_content_type(content_type: &str) -> bool {
+    content_type
+        .trim()
+        .to_ascii_lowercase()
+        .starts_with("text/html")
 }
 
 /// Maps an HTTP status to a coarse error code.
@@ -273,6 +320,15 @@ mod tests {
         assert!(!host_allowed("drivers.amd.com.evil.example", &allow));
         assert!(!host_allowed("www.amd.com", &allow));
         assert!(!host_allowed("", &allow));
+    }
+
+    #[test]
+    fn html_responses_are_detected_as_non_installers() {
+        assert!(is_html_content_type("text/html"));
+        assert!(is_html_content_type("Text/HTML; charset=utf-8"));
+        assert!(!is_html_content_type("application/octet-stream"));
+        assert!(!is_html_content_type("application/x-msdownload"));
+        assert!(!is_html_content_type(""));
     }
 
     #[test]

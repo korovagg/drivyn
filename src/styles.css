@@ -208,7 +208,7 @@ input[type="checkbox"]:focus-visible {
 
 .banner {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
@@ -258,6 +258,30 @@ input[type="checkbox"]:focus-visible {
 
 .banner-bar {
   width: 120px;
+}
+
+.banner-dismiss {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  align-self: center;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.banner-dismiss:hover {
+  background: rgba(100, 116, 139, 0.16);
+  color: var(--text);
+}
+
+.banner-dismiss:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .safety-warn {
@@ -906,12 +930,6 @@ input[type="checkbox"]:disabled {
   display: block;
   margin-bottom: 8px;
   font-weight: 600;
-}
-
-.setting-hint {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 12px;
 }
 
 .segmented {

@@ -21,7 +21,7 @@ pub fn rotate_if_needed(logs_dir: &Path, file_name: &str, rotated_name: &str, ma
     let _ = fs::rename(&log_path, &rotated);
 }
 
-/// Initializes the global tracing subscriber writing to `%ProgramData%\Drivyn\logs\drivyn.log`.
+/// Initializes the global tracing subscriber writing to `<installation folder>\logs\drivyn.log`.
 /// Keep the returned guard alive for the whole process lifetime.
 pub fn init() -> Option<WorkerGuard> {
     let logs_dir = paths::logs_dir();

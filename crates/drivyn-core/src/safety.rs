@@ -295,13 +295,13 @@ mod tests {
     #[test]
     fn pnputil_arguments_are_exact() {
         let args = pnputil_export_args(Path::new(
-            r"C:\ProgramData\Drivyn\driver-backups\20261226-153000",
+            r"C:\Program Files\Drivyn\driver-backups\20261226-153000",
         ));
         assert_eq!(args[0], "/export-driver");
         assert_eq!(args[1], "*");
         assert_eq!(
             args[2],
-            r"C:\ProgramData\Drivyn\driver-backups\20261226-153000"
+            r"C:\Program Files\Drivyn\driver-backups\20261226-153000"
         );
     }
 
