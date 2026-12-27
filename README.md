@@ -110,7 +110,7 @@ Drivyn 0.1.x was developed and tested on **one physical machine**. No virtual ma
 - 0.1.1 UX fixes from the 0.1.0 feedback: clipped Russian search placeholder, language “Auto” (default), Settings dialog with System/Light/Dark and Auto/English/Русский without hint texts, expanded “Up to date” driver list, ✕ dismiss buttons centered in banners, and detailed installer logging in the log drawer. These were exercised on the test machine while updating the chipset in 0.1.1.
 - Interface: English, Russian and Auto language modes, System/Light/Dark theme and language in the Settings dialog, search, log drawer.
 - Local builds: NSIS installer and updater signature (`.sig`); the exe and installer embed the `requireAdministrator` manifest.
-- Release pipeline: GitHub Actions `CI` (push to `main`) and `Release` (tags `v0.1.0`, `v0.1.1`) passed; each published release contains the NSIS installer, its `.sig` and `latest.json`; `https://github.com/korovagg/drivyn/releases/latest/download/latest.json` responds with version `0.1.1`, and the asset link inside it returns the installer (`Accept: application/octet-stream`).
+- Release pipeline: GitHub Actions `CI` (push to `main`) and `Release` (tags `v0.1.0`, `v0.1.1`, `v0.1.2`) passed; each published release contains the NSIS installer, its `.sig` and `latest.json`; `https://github.com/korovagg/drivyn/releases/latest/download/latest.json` responds with version `0.1.2`, and the asset link inside it returns the installer (`Accept: application/octet-stream`).
 
 **Not verified (use with care):**
 - Installing on a clean machine, uninstalling, and running on Windows 10: 0.1.1 was installed and started on the test machine (`D:\Program Files\Drivyn`, uninstall entry 0.1.1) with its data in the program folder; uninstall, a clean install and Windows 10 were not tested.
@@ -119,7 +119,7 @@ Drivyn 0.1.x was developed and tested on **one physical machine**. No virtual ma
 - Vendor driver installation in 0.1.2: AMD Chipset Software 8.11.26.148 installed through 0.1.1 (see above), but the 0.1.2 launcher-wait/version-verification change was not exercised by a second real AMD update (the package is already current); NVIDIA's silent flags (`-s -noreboot`) were not exercised against a real installer; Intel installers and AMD Radeon/Adrenalin were not tested (no such hardware).
 - A failed `winget` update while the target program is running: the failure itself was seen during testing, but the specific “program is running” message was added afterwards and not re-checked by reproducing that case.
 - Other hardware and Windows builds: laptops/OEM drivers, other GPUs/audio/network chips, Windows 10, ARM64, corporate WSUS/policy environments.
-- The winget manifest was validated by `wingetcreate` and submitted as [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904); it was still open (not merged) at the time of writing, so `winget install Korowin.Drivyn` has not been run yet.
+- The winget manifest was validated by `wingetcreate` and submitted as [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904) (updated to version 0.1.2, installer SHA-256 `45E7BDC061BBF1D8734590FFD6D78E16AACCDA7559415A4920B7577C7D6F45D3`); it was still open (not merged) at the time of writing, so `winget install Korowin.Drivyn` has not been run yet.
 
 If something goes wrong in one of the unverified areas, please open an issue with the relevant lines from `logs\drivyn.log` in the Drivyn folder (for the installer: `C:\Program Files\Drivyn\logs\drivyn.log`).
 

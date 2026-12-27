@@ -446,6 +446,8 @@ User installed **AMD Chipset Software 8.11.26.148** through Drivyn 0.1.1 (instal
 - `docs/amd-pages.md` documents the NSIS launcher; the live AMD check test now accepts an offer or the up-to-date entry (machine has 8.11.26.148).
 - Tests: **106 passed, 0 failed, 10 ignored**. New: `waits_for_installer_processes_started_by_a_launcher` (Windows test: PowerShell script starts a hidden `ping -n 4` via `Start-Process` and exits 2; asserts `waited_for_children` and elapsed ≥ 1.5 s), 4 `resolve_installer_run` tests, `satisfies_version`. The fix was verified by that synthetic wrapper test; the AMD package was not reinstalled on 0.1.2 because the chipset is already current.
 
+Release **0.1.2**: commit `a56e8ad`, tag `v0.1.2`; CI and Release run `52137803159` passed; v0.1.2 published latest 2026-12-27T16:37:53Z — `Drivyn_0.1.2_x64-setup.exe` (2,651,430 bytes, SHA-256 `45E7BDC061BBF1D8734590FFD6D78E16AACCDA7559415A4920B7577C7D6F45D3`), `.sig`, `latest.json` (version 0.1.2; asset URL 206 `application/octet-stream`). `pnpm check` 135 keys, typecheck, 23 frontend tests, build OK; local release build produced the NSIS bundle. Winget PR microsoft/winget-pkgs#518904 retitled “Add Korowin.Drivyn version 0.1.2”, branch force-updated to commit `51c3b51016d579ed74217f5ecc8be1afd1654f09` (parent = upstream master `d8fff27f`, tree on upstream tree `2308560954`) with 3 files under `manifests/k/Korowin/Drivyn/0.1.2`; still open awaiting upstream review.
+
 ## 15. Release 0.1.0 (2026-12-27)
 
 - `git init` → first commit `4cac82a`; GitHub repo **github.com/korovagg/drivyn** created public via `gh` (issues/PR templates, topics, MIT). CI (`ci.yml`) passed on `main` (4m39s).
