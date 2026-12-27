@@ -72,8 +72,7 @@
   },
   "scan": {
     "checkingSource": "Проверяем {{source}}…",
-    "sourceErrorsTitle": "Некоторые источники не удалось проверить",
-    "hardwareFailed": "Не удалось получить список устройств — драйверы производителей не проверялись."
+    "sourceErrorsTitle": "Некоторые источники не удалось проверить"
   },
   "install": {
     "phase": {
@@ -157,7 +156,7 @@
     "wua_search_failed": "Windows Update не смог выполнить поиск драйверов.",
     "wua_download_failed": "Windows Update не смог скачать драйвер.",
     "wua_install_failed": "Windows Update не смог установить драйвер.",
-    "hardware_query_failed": "Не удалось получить список устройств компьютера.",
+    "hardware_query_failed": "Не удалось получить список устройств компьютера — драйверы производителей не проверялись.",
     "vendor_unavailable": "Не удалось проверить {{source}}.",
     "http_failed": "Сетевой запрос не удался.",
     "download_failed": "Ошибка загрузки.",

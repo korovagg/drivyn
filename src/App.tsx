@@ -612,9 +612,7 @@ export default function App() {
         {scan?.hardwareError ? (
           <div className="banner banner-warn" role="status">
             <div className="banner-text">
-              <span>
-                {t("scan.hardwareFailed")} <ErrorText error={scan.hardwareError} showDetail />
-              </span>
+              <ErrorText error={scan.hardwareError} showDetail />
             </div>
           </div>
         ) : null}

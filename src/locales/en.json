@@ -72,8 +72,7 @@
   },
   "scan": {
     "checkingSource": "Checking {{source}}…",
-    "sourceErrorsTitle": "Some sources could not be checked",
-    "hardwareFailed": "Could not read the device list — vendor drivers were not checked."
+    "sourceErrorsTitle": "Some sources could not be checked"
   },
   "install": {
     "phase": {
@@ -157,7 +156,7 @@
     "wua_search_failed": "Windows Update could not search for driver updates.",
     "wua_download_failed": "Windows Update could not download the driver.",
     "wua_install_failed": "Windows Update could not install the driver.",
-    "hardware_query_failed": "Could not read the device list of this PC.",
+    "hardware_query_failed": "Could not read the device list of this PC; vendor drivers were not checked.",
     "vendor_unavailable": "Could not check {{source}}.",
     "http_failed": "A network request failed.",
     "download_failed": "The download failed.",
