@@ -421,6 +421,15 @@ The user ran the app on an AM4 B550 / Ryzen 5 5600 / GTX 1060 machine and report
 
 Verification after the fixes: `cargo fmt`/`clippy -D warnings` clean on both crates; `drivyn-core` unit tests **93 passed, 0 failed, 8 ignored**; all 8 live ignored tests pass (NVIDIA now returns 1 up-to-date entry 582.78 → 582.78; AMD chipset offer details URL = `.../chipsets/am4/b550.html`; winget inventory 223 installed rows, 94 winget-source; 29 upgradable after the user updated WizTree); `pnpm check` (121 keys, 2 locales), `pnpm typecheck`, `pnpm test` (10), `pnpm build` OK; NSIS installer rebuilt with the updater key.
 
+## 15. Release 0.1.0 (2026-12-27)
+
+- `git init` → first commit `4cac82a`; GitHub repo **github.com/korovagg/drivyn** created public via `gh` (issues/PR templates, topics, MIT). CI (`ci.yml`) passed on `main` (4m39s).
+- Secret `TAURI_SIGNING_PRIVATE_KEY` set from `%USERPROFILE%\.tauri\drivyn.key` (gh secret list confirms; password unset — key has no password).
+- First `v0.1.0` Release run failed at `pnpm/action-setup@v6` because both workflow `version: 12` and `package.json#packageManager` were set → removed `version` from both workflows (commit `6645a87`), tag `v0.1.0` force-moved to it. Second Release run passed (11m40s), `tauri-action@v1` created the draft release with `Drivyn_0.1.0_x64-setup.exe` (2,647,611 bytes, CI-built SHA-256 `0340B941D11F3D5C53DA60E4F55F895FE459FE819C1CADC3F6112241AE983D2B`), `.sig` and `latest.json`; release published (`--draft=false --latest`, 2026-12-27T15:06:46Z). `latest.json` is reachable at `releases/latest/download/latest.json` (version 0.1.0); its `url` points to `https://api.github.com/repos/korovagg/drivyn/releases/assets/<id>` (tauri-action behaviour; the Tauri updater sends `Accept: application/octet-stream` and follows the redirect — verified: 206, `application/octet-stream`).
+- winget: manifest schema bumped to 1.12.0; `wingetcreate` 1.28.1 installed via winget; `wingetcreate submit` validated the manifest and opened **microsoft/winget-pkgs#518904** (CLA agree comment posted). Merge pending upstream review; `winget install Korowin.Drivyn` not run yet.
+- README “Testing status and known limitations” updated with what was actually verified (single physical Win11 26100 machine, Ryzen 5 5600 / B550, GTX 1060, winget 1.30.320) and what was not (clean install/uninstall, Windows 10, WUA driver install, end-to-end vendor driver installs, backup/restore point inside a real job, self-update to a newer release, running-app winget failure message, other hardware, winget merge). Commit `7a68590` pushed.
+- Remaining honest gaps: self-update needs a newer release (e.g. 0.1.1) to be exercised end to end; installer was not run; keep signing key backed up.
+
 ## 14. Second testing round (2026-12-27): more up-to-date drivers + search
 
 The user reported that the Drivers tab "up to date" section showed only the NVIDIA GPU, and that search was missing.
