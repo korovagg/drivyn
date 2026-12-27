@@ -233,6 +233,8 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
                         &gpu.name,
                         &installed,
                         &release.version,
+                        Some("amd:gpu"),
+                        gpu.driver_date.clone(),
                     ));
                 }
             }
@@ -279,6 +281,8 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
                     "AMD Chipset Software",
                     &installed,
                     &release.version,
+                    Some("amd:chipset"),
+                    None,
                 ));
             }
         } else {

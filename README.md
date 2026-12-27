@@ -1,25 +1,41 @@
-# Drivyn
+<div align="center">
+  <img src="src-tauri/icons/128x128.png" alt="Drivyn" width="96" height="96">
+  <h1>Drivyn</h1>
+  <p><strong>A lightweight driver and software updater for Windows.</strong></p>
+  <p>
+    <a href="https://github.com/korovagg/drivyn/releases/latest"><img src="https://img.shields.io/github/v/release/korovagg/drivyn?style=flat-square&label=release" alt="Latest release"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/korovagg/drivyn?style=flat-square" alt="License: MIT"></a>
+    <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square" alt="Windows 10 and 11">
+    <img src="https://img.shields.io/badge/Rust%20%C2%B7%20Tauri%202-000000?style=flat-square&logo=tauri&logoColor=FFC131" alt="Rust and Tauri 2">
+    <img src="https://img.shields.io/badge/telemetry-none-16a34a?style=flat-square" alt="No telemetry">
+  </p>
+</div>
 
-**Drivyn** is a lightweight driver and software updater for Windows. It checks Windows Update and hardware vendors for driver updates, asks `winget` for program updates, and installs only what you select — with a driver backup and a System Restore point before any driver is touched.
+**Drivyn** checks Windows Update and hardware vendors for driver updates, asks `winget` for program updates, and installs only what you select — with a driver backup and a System Restore point before any driver is touched.
 
-- Small native app: Rust + Tauri 2, uses the WebView2 runtime that ships with Windows.
-- Drivers: Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
-- Programs: everything `winget` can upgrade.
-- Lists available updates and what is already up to date (installed vs. latest version), with search and sortable columns.
-- Checks for updates when Drivyn starts (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates.
-- Closing the window keeps Drivyn in the notification area; background checks notify you when updates are found. Drivyn can start with Windows and start minimized to the tray.
-- Runs without administrator rights: the UI starts normally, and a UAC prompt appears only for privileged actions (installing updates, restoring a driver backup, restarting).
-- Shows a restart banner when an installed update reports that Windows needs a restart.
-- Driver export with `pnputil` and a best-effort System Restore point; SHA-1 (when published) and Authenticode checks before a vendor installer runs; downloads only from allowlisted vendor hosts.
-- Retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
-- About window with project links and developer contacts: Korowin (@korovagg), korowin.win.
-- Settings dialog: theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks (with interval), automatic Drivyn update checks, autostart/start minimized, and ignored updates — stored locally (autostart lives in the current user's Windows Run key).
-- English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English). No telemetry.
+![Drivyn main window](docs/assets/drivyn.png)
+
+## Features
+
+- **Small native app** — Rust + Tauri 2, uses the WebView2 runtime that ships with Windows.
+- **Drivers** — Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
+- **Programs** — everything `winget` can upgrade.
+- **Clear lists** — collapsible “Updates” and “Up to date” sections, search, sortable columns, and the update date for current drivers and programs.
+- **Background checks** — checks on startup (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates. Closing the window keeps Drivyn in the notification area; background checks notify you when updates are found.
+- **Autostart** — start with Windows, optionally minimized to the tray.
+- **Least privilege** — the UI runs without administrator rights; a UAC prompt appears only for privileged actions (installing updates, restoring a driver backup, restarting).
+- **Safety** — driver export with `pnputil`, a best-effort System Restore point, SHA-1 (when published) and Authenticode checks before a vendor installer runs, downloads only from allowlisted vendor hosts, and a restart banner when Windows needs a restart.
+- **After the update** — completed updates move to “Up to date” with a summary and a date; retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
+- **About window** — version, project links and developer contacts: Korowin / @korovagg, korowin.win.
+- **Settings** — theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks (with interval), automatic Drivyn update checks, autostart/start minimized, and ignored updates — stored locally (autostart lives in the current user's Windows Run key).
+- **Privacy** — English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English). No telemetry.
 
 ## Download
 
-- **GitHub Releases** (recommended): download `Drivyn_<version>_x64-setup.exe` from the [latest release](https://github.com/korovagg/drivyn/releases/latest) and run it.
-- **winget**: `winget install Korowin.Drivyn` (the package manifest is in review at [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904)).
+| Source | How to install |
+|---|---|
+| **GitHub Releases** (recommended) | Download `Drivyn_<version>_x64-setup.exe` from the [latest release](https://github.com/korovagg/drivyn/releases/latest) and run it. |
+| **winget** | `winget install Korowin.Drivyn` — the package manifest is in review at [microsoft/winget-pkgs#518904](https://github.com/microsoft/winget-pkgs/pull/518904). |
 
 The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` for all users, so the installer asks for administrator rights (UAC). The app itself runs as a normal user; when you install updates, restore a driver backup or restart the PC, a short-lived helper asks for elevation (UAC).
 
@@ -30,7 +46,7 @@ The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` f
 - Windows 10 (1809 or newer) or Windows 11, 64-bit (x64).
 - WebView2 runtime (already present on Windows 11 and up-to-date Windows 10; the installer downloads it if missing).
 - `winget` (App Installer) for program updates. Without it the Drivers tab still works, and the Software tab explains what is missing.
-- Internet access to the vendor endpoints listed below.
+- Internet access to the vendor endpoints listed in [Privacy and network endpoints](#privacy-and-network-endpoints).
 
 ## How it works
 
@@ -81,7 +97,7 @@ Drivyn has **no telemetry, no analytics, no crash reporting and no accounts**. I
 | Intel DSA data feed | `dsadata.intel.com` |
 | Intel driver download | `downloadmirror.intel.com` |
 | App updates | `github.com` (and GitHub release asset hosts) — `releases/latest/download/latest.json` |
-| Links opened in your browser (only when you click “Details”, license or privacy) | `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `github.com`, `korowin.win` |
+| Links opened in your browser (only when you click “Details”, license, privacy or support links) | `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `github.com`, `korowin.win` |
 
 Windows Update is performed by the Windows Update Agent (Microsoft endpoints managed by Windows). `winget` talks to its own Microsoft sources when Drivyn runs it. Both tools run with the settings already configured on your PC; Drivyn does not change Windows Update policies and does not register Microsoft Update.
 
@@ -96,6 +112,9 @@ Drivyn identifies itself as `Drivyn/<version> (+https://github.com/korovagg/driv
 - Drivyn is not affiliated with NVIDIA, AMD, Intel or Microsoft. All trademarks belong to their owners.
 
 ## Testing status and known limitations
+
+<details>
+<summary>Tested configuration and known gaps</summary>
 
 Drivyn has been tested on one physical PC: Windows 11 x64 (build 26100, Russian display language), AMD Ryzen 5 5600 on a B550 board, NVIDIA GeForce GTX 1060 6GB, 30 third-party drivers and `winget` 1.30.320.
 
@@ -122,6 +141,8 @@ Not tested yet:
 
 If you run into a problem in one of these areas, please open an issue with the relevant lines from `logs\drivyn.log` in the Drivyn folder (for the installer: `C:\Program Files\Drivyn\logs\drivyn.log`).
 
+</details>
+
 ## Build from source
 
 Prerequisites: Windows 10/11 x64, [Node.js](https://nodejs.org) 26 LTS+, [pnpm](https://pnpm.io) 12+, Rust stable (MSVC toolchain) and Visual Studio Build Tools with the “Desktop development with C++” workload, WebView2 runtime.
@@ -141,9 +162,7 @@ cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib   # all unit test
 pnpm tauri build    # NSIS installer in src-tauri/target/release/bundle/nsis/
 ```
 
-The app manifest is `asInvoker`: the UI runs as a normal user and privileged operations are
-delegated to an elevated helper (the same executable started with `--helper`). All logic that can
-be tested without elevation lives in the `drivyn-core` crate and is unit-tested there.
+The app manifest is `asInvoker`: the UI runs as a normal user and privileged operations are delegated to an elevated helper (the same executable started with `--helper`). All logic that can be tested without elevation lives in the `drivyn-core` crate and is unit-tested there.
 
 Release builds produce updater artifacts and therefore need the updater signing key:
 
@@ -174,7 +193,7 @@ crates/drivyn-core/   Rust core: Windows Update Agent, winget runner/parser, WMI
                       safety (driver export, restore point), restart detection
 crates/drivyn-core/tests/fixtures/  Captured responses and tables used by the unit tests
 src-tauri/            Tauri shell: commands, events, admin manifest, per-machine NSIS bundle
-docs/                 Source notes, release runbook, winget guide
+docs/                 Source notes, release runbook, winget guide, screenshots
 packaging/winget/     winget manifest templates
 scripts/              Icon generation, i18n and version checks
 .github/workflows/    CI and release pipelines

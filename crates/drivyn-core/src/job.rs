@@ -435,6 +435,10 @@ pub async fn install_items(
     }
     let queue_for_history = queue.clone();
 
+    for cached in &queue {
+        events.job(JobProgress::phase(&cached.item.id, JobPhase::Queued));
+    }
+
     let has_drivers = queue
         .iter()
         .any(|entry| entry.item.kind == ItemKind::Driver);
@@ -779,6 +783,35 @@ mod tests {
         // Unknown ids have no metadata, so nothing is written to the history for them.
         assert!(runtime.history.lock().unwrap().is_empty());
         assert!(!summary.reboot_required);
+    }
+
+    #[tokio::test]
+    async fn every_queued_item_is_announced_before_the_first_one_starts() {
+        let state = state_with(vec![
+            cached("app1", ItemKind::Software, Source::Winget),
+            cached("app2", ItemKind::Software, Source::Winget),
+        ]);
+        let runtime = StubRuntime::default();
+        let events = Arc::new(RecordingEvents::default());
+        install_items(&state, ids(&["app1", "app2"]), &runtime, events.clone())
+            .await
+            .unwrap();
+        let jobs = events.jobs.lock().unwrap();
+        let first_phases: Vec<(String, JobPhase)> = jobs
+            .iter()
+            .filter(|progress| progress.phase == JobPhase::Queued)
+            .map(|progress| (progress.id.clone(), progress.phase))
+            .collect();
+        assert_eq!(
+            first_phases,
+            vec![
+                ("app1".to_string(), JobPhase::Queued),
+                ("app2".to_string(), JobPhase::Queued),
+            ]
+        );
+        assert_eq!(jobs[0].phase, JobPhase::Queued);
+        assert_eq!(jobs[1].phase, JobPhase::Queued);
+        assert_eq!(jobs[2].phase, JobPhase::Preparing);
     }
 
     #[tokio::test]

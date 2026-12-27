@@ -78,6 +78,14 @@ pub struct UpToDateItem {
     pub name: String,
     pub installed_version: Option<String>,
     pub latest_version: Option<String>,
+    /// Stable item id when the source has one (e.g. `winget:<id>`, `amd:chipset`); used to match
+    /// the local update history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// Date of the installed version or of the last update installed through Drivyn (ISO date or
+    /// RFC 3339 timestamp), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -146,6 +154,7 @@ pub struct ScanProgress {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JobPhase {
+    Queued,
     Preparing,
     Downloading,
     Verifying,

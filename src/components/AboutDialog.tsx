@@ -42,7 +42,7 @@ export function AboutDialog({ open, appVersion, onClose, onOpen }: AboutDialogPr
         <div className="about-row">
           <dt>{t("about.developer")}</dt>
           <dd>
-            Korowin{" "}
+            Korowin /{" "}
             <button type="button" className="link-btn" onClick={() => onOpen(AUTHOR_URL)}>
               @korovagg
             </button>
@@ -81,6 +81,18 @@ export function AboutDialog({ open, appVersion, onClose, onOpen }: AboutDialogPr
           <dd>
             <button type="button" className="link-btn" onClick={() => onOpen(`${REPO_URL}/issues`)}>
               {t("about.reportIssue")}
+            </button>
+          </dd>
+        </div>
+        <div className="about-row">
+          <dt>{t("about.privacy")}</dt>
+          <dd>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => onOpen(`${REPO_URL}#privacy-and-network-endpoints`)}
+            >
+              {t("about.privacyPolicy")}
             </button>
           </dd>
         </div>

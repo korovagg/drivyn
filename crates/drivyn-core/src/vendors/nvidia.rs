@@ -208,6 +208,8 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
                 &gpu.name,
                 &installed,
                 &latest.version,
+                Some("nvidia:gpu"),
+                latest.release_date.or_else(|| gpu.driver_date.clone()),
             )],
         });
     }

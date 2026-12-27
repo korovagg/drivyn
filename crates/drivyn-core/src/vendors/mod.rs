@@ -71,6 +71,8 @@ pub fn up_to_date_item(
     name: &str,
     installed_version: &str,
     latest_version: &str,
+    item_id: Option<&str>,
+    updated_at: Option<String>,
 ) -> UpToDateItem {
     UpToDateItem {
         kind: ItemKind::Driver,
@@ -79,6 +81,8 @@ pub fn up_to_date_item(
         name: name.to_string(),
         installed_version: Some(installed_version.to_string()),
         latest_version: Some(latest_version.to_string()),
+        item_id: item_id.map(str::to_string),
+        updated_at,
     }
 }
 

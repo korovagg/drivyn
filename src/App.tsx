@@ -96,6 +96,8 @@ export default function App() {
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
   const [jobRunning, setJobRunning] = useState(false);
   const [jobError, setJobError] = useState<AppError | null>(null);
+  const [jobSummary, setJobSummary] = useState<number | null>(null);
+  const [upToDateReveal, setUpToDateReveal] = useState(0);
   const [safety, setSafety] = useState<SafetyReport | null>(null);
   const [rebootNeeded, setRebootNeeded] = useState(false);
   const [rebootError, setRebootError] = useState<AppError | null>(null);
@@ -276,6 +278,7 @@ export default function App() {
       setLogs([]);
       setRowStates({});
       setSelected(new Set());
+      setJobSummary(null);
       setSafety(null);
       setRebootNeeded(false);
       setRebootError(null);
@@ -453,13 +456,20 @@ export default function App() {
     }
     setJobRunning(true);
     setJobError(null);
+    setJobSummary(null);
     setSafety(null);
     setRebootNeeded(false);
     setRebootError(null);
     setRowStates((previous) => {
       const next = { ...previous };
       for (const id of targetIds) {
-        next[id] = {};
+        next[id] = {
+          phase: "queued",
+          percent: null,
+          messageCode: null,
+          messageParam: null,
+          error: null,
+        };
       }
       return next;
     });
@@ -467,12 +477,13 @@ export default function App() {
       const summary = await installItems(targetIds);
       setSafety(summary.safety);
       setRebootNeeded(summary.rebootRequired);
-      // Move successfully installed items into the "up to date" section right away, so the
-      // update list never keeps a package that was just updated.
+      // Move successfully updated items into "Up to date" with the current update time and
+      // explain the move in a banner, so rows never disappear without a trace.
       const doneIds = new Set(
         summary.results.filter((result) => result.status === "done").map((result) => result.id),
       );
       if (doneIds.size > 0) {
+        const updatedAt = new Date().toISOString();
         setScan((previous) => {
           if (!previous) {
             return previous;
@@ -486,6 +497,7 @@ export default function App() {
               name: item.name,
               installedVersion: item.availableVersion,
               latestVersion: item.availableVersion,
+              updatedAt,
             }));
           return {
             ...previous,
@@ -493,6 +505,8 @@ export default function App() {
             upToDate: [...moved, ...previous.upToDate],
           };
         });
+        setJobSummary(doneIds.size);
+        setUpToDateReveal((value) => value + 1);
       }
       setSelected((previous) => {
         const next = new Set(previous);
@@ -708,7 +722,7 @@ export default function App() {
         <div className="header-actions">
           <button
             type="button"
-            className="btn btn-secondary btn-icon"
+            className="btn btn-secondary btn-icon btn-icon-sm"
             onClick={() => setBackupsOpen(true)}
             disabled={busy}
             aria-label={t("backups.open")}
@@ -717,8 +731,8 @@ export default function App() {
           >
             <svg
               viewBox="0 0 24 24"
-              width="16"
-              height="16"
+              width="14"
+              height="14"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -733,7 +747,7 @@ export default function App() {
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-icon"
+            className="btn btn-secondary btn-icon btn-icon-sm"
             onClick={() => setHistoryOpen(true)}
             aria-label={t("history.open")}
             title={t("history.open")}
@@ -741,8 +755,8 @@ export default function App() {
           >
             <svg
               viewBox="0 0 24 24"
-              width="16"
-              height="16"
+              width="14"
+              height="14"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -756,14 +770,16 @@ export default function App() {
           </button>
           <button
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-icon"
             onClick={() => setSettingsOpen(true)}
+            aria-label={t("settings.open")}
+            title={t("settings.open")}
             aria-haspopup="dialog"
           >
             <svg
               viewBox="0 0 24 24"
-              width="15"
-              height="15"
+              width="16"
+              height="16"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -774,7 +790,6 @@ export default function App() {
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
-            {t("settings.open")}
           </button>
           <button
             type="button"
@@ -913,6 +928,15 @@ export default function App() {
           </div>
         ) : null}
 
+        {jobSummary ? (
+          <div className="banner banner-ok" role="status">
+            <div className="banner-text">
+              <span>{t("status.updatedDone", { count: jobSummary })}</span>
+            </div>
+            <DismissButton onClick={() => setJobSummary(null)} />
+          </div>
+        ) : null}
+
         {scanError ? (
           <div className="banner banner-bad" role="alert">
             <div className="banner-text">
@@ -1041,6 +1065,7 @@ export default function App() {
             selected={selected}
             rowStates={rowStates}
             busy={busy}
+            revealUpToDate={upToDateReveal}
             onToggle={toggle}
             onToggleAll={toggleAll}
             onOpenDetails={onOpen}
@@ -1137,20 +1162,6 @@ export default function App() {
           <span className="footer-version">
             {appVersion ? t("footer.version", { version: appVersion }) : ""}
           </span>
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => onOpen(`${REPO_URL}/blob/main/LICENSE`)}
-          >
-            {t("footer.license")}
-          </button>
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => onOpen(`${REPO_URL}#privacy-and-network-endpoints`)}
-          >
-            {t("footer.privacy")}
-          </button>
           <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
             {t("footer.about")}
           </button>

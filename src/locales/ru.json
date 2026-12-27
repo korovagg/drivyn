@@ -29,7 +29,8 @@
     "selected": "Выбрано: {{count}}",
     "found": "Найдено обновлений: {{count}}",
     "upToDate": "Актуально: {{count}}",
-    "installing": "Устанавливаем обновления…"
+    "installing": "Устанавливаем обновления…",
+    "updatedDone": "Обновлено: {{count}}. Перенесено в «Уже актуально»."
   },
   "table": {
     "name": "Название",
@@ -41,6 +42,8 @@
     "unknown": "Неизвестно",
     "upToDate": "Актуально",
     "upToDateSection": "Уже актуально · {{count}}",
+    "updatesSection": "Обновления · {{count}}",
+    "updatedAt": "Обновлено {{date}}",
     "sortBy": "Сортировать по: {{column}}"
   },
   "categories": {
@@ -80,6 +83,7 @@
   },
   "install": {
     "phase": {
+      "queued": "В очереди",
       "preparing": "Подготовка",
       "downloading": "Загрузка",
       "verifying": "Проверка",
@@ -126,8 +130,6 @@
     "noResultsHint": "Измените название, версию или источник — или очистите поиск."
   },
   "footer": {
-    "license": "Лицензия MIT",
-    "privacy": "Конфиденциальность",
     "about": "О программе",
     "checkAppUpdates": "Проверить обновления приложения",
     "version": "v{{version}}"
@@ -136,11 +138,13 @@
     "title": "О программе Drivyn",
     "description": "Лёгкий апдейтер драйверов и программ для Windows.",
     "developer": "Разработчик",
-    "website": "Сайт",
+    "website": "Сайт разработчика",
     "repository": "Репозиторий на GitHub",
     "license": "Лицензия",
     "issues": "Поддержка",
     "reportIssue": "Сообщить о проблеме",
+    "privacy": "Конфиденциальность",
+    "privacyPolicy": "Конфиденциальность и сетевые запросы",
     "madeWith": "Сделано на Rust, Tauri и React. Без телеметрии."
   },
   "settings": {

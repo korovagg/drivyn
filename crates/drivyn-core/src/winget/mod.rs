@@ -3,7 +3,7 @@
 pub mod parse;
 pub mod runner;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::errors::AppResult;
 use crate::model::{InstallKind, ItemKind, Source, UpToDateItem, UpdateItem};
@@ -67,6 +67,7 @@ pub fn up_to_date_from_installed(
         if !from_winget || update_ids.contains(&row.id) || !seen.insert(row.id.clone()) {
             continue;
         }
+        let item_id = format!("{ID_PREFIX}{}", row.id);
         out.push(UpToDateItem {
             kind: ItemKind::Software,
             source: Source::Winget,
@@ -74,9 +75,117 @@ pub fn up_to_date_from_installed(
             name: row.name,
             latest_version: row.installed_version.clone(),
             installed_version: row.installed_version,
+            item_id: Some(item_id),
+            updated_at: None,
         });
     }
     out
+}
+
+fn normalize_display_name(name: &str) -> String {
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+/// Converts an uninstall-registry `InstallDate` (`YYYYMMDD`) to `YYYY-MM-DD`.
+fn normalize_install_date(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.len() != 8 || !trimmed.chars().all(|ch| ch.is_ascii_digit()) {
+        return None;
+    }
+    let month: u32 = trimmed[4..6].parse().ok()?;
+    let day: u32 = trimmed[6..8].parse().ok()?;
+    if (1..=12).contains(&month) && (1..=31).contains(&day) {
+        Some(format!(
+            "{}-{}-{}",
+            &trimmed[0..4],
+            &trimmed[4..6],
+            &trimmed[6..8]
+        ))
+    } else {
+        None
+    }
+}
+
+/// Reads `InstallDate` values from the Windows uninstall registry, keyed by normalized
+/// `DisplayName`. Best effort: unreadable keys are skipped.
+#[cfg(windows)]
+fn installed_dates() -> HashMap<String, String> {
+    use winreg::enums::{
+        HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
+    };
+    use winreg::RegKey;
+
+    let uninstall = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+    let mut out = HashMap::new();
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    for (path, flags) in [
+        (uninstall, KEY_READ | KEY_WOW64_64KEY),
+        (uninstall, KEY_READ | KEY_WOW64_32KEY),
+        (
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+            KEY_READ | KEY_WOW64_64KEY,
+        ),
+    ] {
+        let Ok(root) = hklm.open_subkey_with_flags(path, flags) else {
+            continue;
+        };
+        collect_install_dates(&root, &mut out);
+    }
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Ok(root) = hkcu.open_subkey_with_flags(uninstall, KEY_READ) {
+        collect_install_dates(&root, &mut out);
+    }
+    out
+}
+
+#[cfg(windows)]
+fn collect_install_dates(root: &winreg::RegKey, out: &mut HashMap<String, String>) {
+    for name in root.enum_keys().flatten() {
+        let Ok(entry) = root.open_subkey(&name) else {
+            continue;
+        };
+        let display: String = entry.get_value("DisplayName").unwrap_or_default();
+        let key = normalize_display_name(&display);
+        if key.is_empty() {
+            continue;
+        }
+        let raw: String = entry.get_value("InstallDate").unwrap_or_default();
+        let Some(date) = normalize_install_date(&raw) else {
+            continue;
+        };
+        match out.get(&key) {
+            Some(existing) if existing.as_str() >= date.as_str() => {}
+            _ => {
+                out.insert(key, date);
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn installed_dates() -> HashMap<String, String> {
+    HashMap::new()
+}
+
+fn apply_install_dates_from(up_to_date: &mut [UpToDateItem], dates: &HashMap<String, String>) {
+    for item in up_to_date.iter_mut() {
+        if item.updated_at.is_some() {
+            continue;
+        }
+        if let Some(date) = dates.get(&normalize_display_name(&item.name)) {
+            item.updated_at = Some(date.clone());
+        }
+    }
+}
+
+/// Fills the date of winget packages that were installed outside Drivyn from the Windows
+/// uninstall registry when an exact display-name match is available.
+fn apply_install_dates(up_to_date: &mut [UpToDateItem]) {
+    let dates = installed_dates();
+    apply_install_dates_from(up_to_date, &dates);
 }
 
 /// Scans for software updates through winget. Available updates come from
@@ -97,7 +206,8 @@ pub async fn check() -> AppResult<WingetScan> {
             Vec::new()
         }
     };
-    let up_to_date = up_to_date_from_installed(installed, &update_ids);
+    let mut up_to_date = up_to_date_from_installed(installed, &update_ids);
+    apply_install_dates(&mut up_to_date);
     Ok(WingetScan { items, up_to_date })
 }
 
@@ -194,5 +304,53 @@ mod tests {
         assert_eq!(up_to_date[0].kind, ItemKind::Software);
         assert_eq!(up_to_date[0].source, Source::Winget);
         assert_eq!(up_to_date[1].installed_version, None);
+    }
+
+    #[test]
+    fn normalizes_winget_install_dates() {
+        assert_eq!(
+            normalize_install_date("20261227"),
+            Some("2026-12-27".to_string())
+        );
+        assert_eq!(
+            normalize_install_date(" 20260105 "),
+            Some("2026-01-05".to_string())
+        );
+        assert_eq!(normalize_install_date(""), None);
+        assert_eq!(normalize_install_date("2026-12-27"), None);
+        assert_eq!(normalize_install_date("20261301"), None);
+        assert_eq!(normalize_install_date("20261232"), None);
+    }
+
+    #[test]
+    fn fills_missing_update_dates_from_the_uninstall_registry_map() {
+        let entry = |name: &str, updated_at: Option<&str>| UpToDateItem {
+            kind: ItemKind::Software,
+            source: Source::Winget,
+            category: "software".to_string(),
+            name: name.to_string(),
+            installed_version: Some("1.0".into()),
+            latest_version: Some("1.0".into()),
+            item_id: None,
+            updated_at: updated_at.map(str::to_string),
+        };
+        let mut items = vec![
+            entry("WizTree v4.35", None),
+            entry("Existing App", Some("2026-01-01")),
+            entry("Unknown App", None),
+        ];
+        let mut dates = HashMap::new();
+        dates.insert(
+            normalize_display_name("WizTree v4.35"),
+            "2026-12-27".to_string(),
+        );
+        dates.insert(
+            normalize_display_name("Existing App"),
+            "2026-05-05".to_string(),
+        );
+        apply_install_dates_from(&mut items, &dates);
+        assert_eq!(items[0].updated_at.as_deref(), Some("2026-12-27"));
+        assert_eq!(items[1].updated_at.as_deref(), Some("2026-01-01"));
+        assert_eq!(items[2].updated_at, None);
     }
 }

@@ -106,6 +106,7 @@ pub fn windows_update_up_to_date(
             if replace {
                 existing.installed_version = Some(device.driver_version.clone());
                 existing.latest_version = Some(device.driver_version.clone());
+                existing.updated_at = device.driver_date.clone();
             }
             continue;
         }
@@ -117,6 +118,8 @@ pub fn windows_update_up_to_date(
             name: device.name.clone(),
             installed_version: Some(device.driver_version.clone()),
             latest_version: Some(device.driver_version.clone()),
+            item_id: None,
+            updated_at: device.driver_date.clone(),
         });
     }
     out.sort_by(|a, b| {
@@ -146,8 +149,25 @@ mod tests {
             vendor,
             provider: provider.to_string(),
             driver_version: version.to_string(),
+            driver_date: None,
             hardware_ids: ids.iter().map(|s| s.to_string()).collect(),
         }
+    }
+
+    #[test]
+    fn carries_the_driver_date_to_the_up_to_date_entry() {
+        let mut audio = device(
+            "Realtek High Definition Audio",
+            "MEDIA",
+            Vendor::Other,
+            "Realtek Semiconductor Corp.",
+            "6.0.9618.1",
+            &[r"HDAUDIO\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_18492228&REV_1001"],
+        );
+        audio.driver_date = Some("2026-03-14".into());
+        let items = windows_update_up_to_date(&hardware(vec![audio]), &[]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].updated_at.as_deref(), Some("2026-03-14"));
     }
 
     fn hardware(devices: Vec<PnpDevice>) -> Hardware {

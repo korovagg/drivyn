@@ -361,9 +361,10 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
             .name
             .clone()
             .unwrap_or_else(|| format!("Intel package {}", config.id));
+        let item_id = format!("intel:{}", config.id);
         if found.is_update {
             offers.push(Offer {
-                id: format!("intel:{}", config.id),
+                id: item_id,
                 source: Source::Intel,
                 category: found.category,
                 name,
@@ -385,6 +386,8 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
                 &name,
                 &found.installed_version,
                 &found.available_version,
+                Some(&item_id),
+                found.release_date,
             ));
         }
     }
@@ -422,6 +425,7 @@ mod tests {
             vendor: HwVendor::Intel,
             provider: "Intel Corporation".to_string(),
             driver_version: version.to_string(),
+            driver_date: None,
             hardware_ids: ids.iter().map(|s| s.to_string()).collect(),
         }
     }

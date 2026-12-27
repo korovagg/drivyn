@@ -8,6 +8,7 @@ export type ItemKind = "driver" | "software";
 export type Source = "windows_update" | "nvidia" | "amd" | "intel" | "winget";
 export type ItemStatus = "done" | "failed" | "skipped";
 export type JobPhase =
+  | "queued"
   | "preparing"
   | "downloading"
   | "verifying"
@@ -50,6 +51,8 @@ export interface UpToDateItem {
   name: string;
   installedVersion: string | null;
   latestVersion: string | null;
+  /** Date of the installed version or of the last update installed through Drivyn. */
+  updatedAt?: string | null;
 }
 
 export interface SourceError {

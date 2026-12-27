@@ -29,7 +29,8 @@ describe("AboutDialog", () => {
 
     expect(screen.getByRole("dialog", { name: "About Drivyn" })).toBeInTheDocument();
     expect(screen.getByText("v1.2.3")).toBeInTheDocument();
-    expect(screen.getByText(/Korowin/)).toBeInTheDocument();
+    expect(screen.getByText(/Korowin \//)).toBeInTheDocument();
+    expect(screen.getByText("Developer website")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "@korovagg" }));
     expect(onOpen).toHaveBeenLastCalledWith("https://github.com/korovagg");
@@ -39,6 +40,14 @@ describe("AboutDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "github.com/korovagg/drivyn" }));
     expect(onOpen).toHaveBeenLastCalledWith("https://github.com/korovagg/drivyn");
+
+    await user.click(screen.getByRole("button", { name: "MIT" }));
+    expect(onOpen).toHaveBeenLastCalledWith("https://github.com/korovagg/drivyn/blob/main/LICENSE");
+
+    await user.click(screen.getByRole("button", { name: "Privacy and network endpoints" }));
+    expect(onOpen).toHaveBeenLastCalledWith(
+      "https://github.com/korovagg/drivyn#privacy-and-network-endpoints",
+    );
 
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);

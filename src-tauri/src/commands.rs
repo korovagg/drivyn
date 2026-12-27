@@ -210,6 +210,17 @@ pub async fn check_updates(
         }
     }
 
+    // Fill the update date of up-to-date items from the local history when Drivyn installed the
+    // current version itself (takes precedence over vendor/driver release dates).
+    if !up_to_date.is_empty() {
+        let entries = history::load(&paths::data_dir());
+        for item in up_to_date.iter_mut() {
+            if let Some(timestamp) = history::last_updated_for(&entries, item) {
+                item.updated_at = Some(timestamp);
+            }
+        }
+    }
+
     let items: Vec<UpdateItem> = cached.iter().map(|entry| entry.item.clone()).collect();
     state.replace_cache(cached);
     tracing::info!(

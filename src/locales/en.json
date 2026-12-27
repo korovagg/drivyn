@@ -29,7 +29,8 @@
     "selected": "Selected: {{count}}",
     "found": "Updates found: {{count}}",
     "upToDate": "Up to date: {{count}}",
-    "installing": "Installing updates…"
+    "installing": "Installing updates…",
+    "updatedDone": "Updated: {{count}}. Moved to “Up to date”."
   },
   "table": {
     "name": "Name",
@@ -41,6 +42,8 @@
     "unknown": "Unknown",
     "upToDate": "Up to date",
     "upToDateSection": "Up to date · {{count}}",
+    "updatesSection": "Updates · {{count}}",
+    "updatedAt": "Updated {{date}}",
     "sortBy": "Sort by {{column}}"
   },
   "categories": {
@@ -80,6 +83,7 @@
   },
   "install": {
     "phase": {
+      "queued": "Queued",
       "preparing": "Preparing",
       "downloading": "Downloading",
       "verifying": "Verifying",
@@ -126,8 +130,6 @@
     "noResultsHint": "Try a different name, version or source — or clear the search."
   },
   "footer": {
-    "license": "MIT License",
-    "privacy": "Privacy",
     "about": "About",
     "checkAppUpdates": "Check for app updates",
     "version": "v{{version}}"
@@ -136,11 +138,13 @@
     "title": "About Drivyn",
     "description": "A lightweight driver and software updater for Windows.",
     "developer": "Developer",
-    "website": "Website",
+    "website": "Developer website",
     "repository": "GitHub repository",
     "license": "License",
     "issues": "Support",
     "reportIssue": "Report an issue",
+    "privacy": "Privacy",
+    "privacyPolicy": "Privacy and network endpoints",
     "madeWith": "Built with Rust, Tauri and React. No telemetry."
   },
   "settings": {

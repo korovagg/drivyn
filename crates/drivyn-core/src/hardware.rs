@@ -46,6 +46,9 @@ pub struct Gpu {
     pub name: String,
     pub vendor: Vendor,
     pub driver_version: String,
+    /// Driver date from WMI `Win32_VideoController.DriverDate`, normalized to `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver_date: Option<String>,
     pub pnp_device_id: String,
 }
 
@@ -59,8 +62,46 @@ pub struct PnpDevice {
     /// WMI `DriverProviderName` as reported by Windows (`Microsoft`, `Realtek`, `NVIDIA`, ...).
     pub provider: String,
     pub driver_version: String,
+    /// Driver date from WMI `Win32_PnPSignedDriver.DriverDate`, normalized to `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub driver_date: Option<String>,
     /// Hardware ids as reported by Windows, e.g. `PCI\VEN_8086&DEV_2725&SUBSYS_...`.
     pub hardware_ids: Vec<String>,
+}
+
+/// Normalizes a WMI `CIM_DATETIME` (`20240115000000.000000-000`) or ISO-like date to `YYYY-MM-DD`.
+pub fn normalize_driver_date(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 10 && bytes[4] == b'-' && bytes[7] == b'-' {
+        let date = &trimmed[..10];
+        let parts: Vec<&str> = date.split('-').collect();
+        if parts.len() == 3
+            && parts
+                .iter()
+                .all(|part| part.chars().all(|ch| ch.is_ascii_digit()))
+        {
+            return Some(date.to_string());
+        }
+    }
+    let digits: String = trimmed
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit())
+        .collect();
+    if digits.len() >= 8 {
+        let year = &digits[0..4];
+        let month = &digits[4..6];
+        let day = &digits[6..8];
+        let month_num: u32 = month.parse().ok()?;
+        let day_num: u32 = day.parse().ok()?;
+        if (1..=12).contains(&month_num) && (1..=31).contains(&day_num) {
+            return Some(format!("{year}-{month}-{day}"));
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -154,6 +195,7 @@ pub fn detect() -> AppResult<Hardware> {
     struct RawVideo {
         Name: Option<String>,
         DriverVersion: Option<String>,
+        DriverDate: Option<String>,
         PNPDeviceID: Option<String>,
     }
 
@@ -183,6 +225,7 @@ pub fn detect() -> AppResult<Hardware> {
         DriverProviderName: Option<String>,
         Manufacturer: Option<String>,
         DriverVersion: Option<String>,
+        DriverDate: Option<String>,
         HardWareID: Option<StringOrVec>,
     }
 
@@ -196,7 +239,7 @@ pub fn detect() -> AppResult<Hardware> {
     let conn = WMIConnection::new().map_err(|e| wmi_err("WMI connect", e))?;
 
     let videos: Vec<RawVideo> = conn
-        .raw_query("SELECT Name, DriverVersion, PNPDeviceID FROM Win32_VideoController")
+        .raw_query("SELECT Name, DriverVersion, DriverDate, PNPDeviceID FROM Win32_VideoController")
         .map_err(|e| wmi_err("Win32_VideoController", e))?;
     let gpus: Vec<Gpu> = videos
         .into_iter()
@@ -210,6 +253,7 @@ pub fn detect() -> AppResult<Hardware> {
                 vendor: Vendor::from_device_text(&name),
                 name,
                 driver_version: raw.DriverVersion.unwrap_or_default(),
+                driver_date: raw.DriverDate.as_deref().and_then(normalize_driver_date),
                 pnp_device_id,
             })
         })
@@ -217,7 +261,7 @@ pub fn detect() -> AppResult<Hardware> {
 
     let pnp: Vec<RawPnp> = conn
         .raw_query(
-            "SELECT DeviceName, DeviceClass, DriverProviderName, Manufacturer, DriverVersion, HardWareID FROM Win32_PnPSignedDriver",
+            "SELECT DeviceName, DeviceClass, DriverProviderName, Manufacturer, DriverVersion, DriverDate, HardWareID FROM Win32_PnPSignedDriver",
         )
         .map_err(|e| wmi_err("Win32_PnPSignedDriver", e))?;
     let mut pnp_devices = Vec::new();
@@ -235,6 +279,7 @@ pub fn detect() -> AppResult<Hardware> {
             vendor,
             provider,
             driver_version: raw.DriverVersion.unwrap_or_default(),
+            driver_date: raw.DriverDate.as_deref().and_then(normalize_driver_date),
             hardware_ids: raw
                 .HardWareID
                 .map(StringOrVec::into_vec)
@@ -273,6 +318,21 @@ pub fn detect() -> AppResult<Hardware> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn normalizes_wmi_driver_dates() {
+        assert_eq!(
+            normalize_driver_date("20261126095832.000000-000"),
+            Some("2026-11-26".to_string())
+        );
+        assert_eq!(
+            normalize_driver_date("2024-01-15T00:00:00Z"),
+            Some("2024-01-15".to_string())
+        );
+        assert_eq!(normalize_driver_date(""), None);
+        assert_eq!(normalize_driver_date("not a date"), None);
+        assert_eq!(normalize_driver_date("20261340000000.000000-000"), None);
+    }
+
     fn device(name: &str, class: &str, vendor: Vendor, version: &str, ids: &[&str]) -> PnpDevice {
         PnpDevice {
             name: name.to_string(),
@@ -280,6 +340,7 @@ mod tests {
             vendor,
             provider: "Test Provider".to_string(),
             driver_version: version.to_string(),
+            driver_date: None,
             hardware_ids: ids.iter().map(|s| s.to_string()).collect(),
         }
     }

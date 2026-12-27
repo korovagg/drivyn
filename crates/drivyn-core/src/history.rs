@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ItemKind, ItemStatus, Source};
+use crate::model::{ItemKind, ItemStatus, Source, UpToDateItem};
 
 pub const HISTORY_FILE_NAME: &str = "history.json";
 /// Number of most recent entries kept on disk.
@@ -52,6 +52,34 @@ pub fn load(root: &Path) -> Vec<HistoryEntry> {
             Vec::new()
         }
     }
+}
+
+/// Newest successful update timestamp for an up-to-date item. Matches by item id when the source
+/// provides one (`winget:<id>`, `amd:chipset`, ...), otherwise by source, kind and name, and
+/// requires the recorded target version to equal the currently installed version.
+pub fn last_updated_for(entries: &[HistoryEntry], item: &UpToDateItem) -> Option<String> {
+    entries
+        .iter()
+        .find(|entry| {
+            if entry.status != ItemStatus::Done
+                || entry.kind != item.kind
+                || entry.source != item.source
+            {
+                return false;
+            }
+            let same_item = match &item.item_id {
+                Some(id) => entry.item_id == *id,
+                None => entry.name.eq_ignore_ascii_case(&item.name),
+            };
+            if !same_item {
+                return false;
+            }
+            match &item.latest_version {
+                Some(version) => entry.to_version == *version,
+                None => true,
+            }
+        })
+        .map(|entry| entry.timestamp.clone())
 }
 
 /// Prepends new entries (newest first), trims to [`HISTORY_LIMIT`] and writes the file.
@@ -136,6 +164,46 @@ mod tests {
         append(&root, &[entry("a", ItemStatus::Done)]).unwrap();
         assert_eq!(load(&root).len(), 1);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn matches_the_last_successful_update_of_an_item() {
+        let mut older = entry("winget:App.One", ItemStatus::Done);
+        older.timestamp = "2026-12-20T10:00:00Z".into();
+        older.to_version = "1.0".into();
+        let mut newer = entry("winget:App.One", ItemStatus::Failed);
+        newer.timestamp = "2026-12-27T10:00:00Z".into();
+        let mut latest = entry("winget:App.One", ItemStatus::Done);
+        latest.timestamp = "2026-12-27T12:00:00Z".into();
+        latest.to_version = "2.0".into();
+        let entries = vec![latest, newer, older];
+
+        let mut item = UpToDateItem {
+            kind: ItemKind::Software,
+            source: Source::Winget,
+            category: "software".into(),
+            name: "Renamed package".into(),
+            installed_version: Some("2.0".into()),
+            latest_version: Some("2.0".into()),
+            item_id: Some("winget:App.One".into()),
+            updated_at: None,
+        };
+        assert_eq!(
+            last_updated_for(&entries, &item).as_deref(),
+            Some("2026-12-27T12:00:00Z")
+        );
+        // A different installed version does not match the recorded update.
+        item.latest_version = Some("3.0".into());
+        assert_eq!(last_updated_for(&entries, &item), None);
+        // Without an id the name is used.
+        item.latest_version = Some("2.0".into());
+        item.item_id = None;
+        assert_eq!(last_updated_for(&entries, &item), None);
+        item.name = "Item winget:App.One".into();
+        assert_eq!(
+            last_updated_for(&entries, &item).as_deref(),
+            Some("2026-12-27T12:00:00Z")
+        );
     }
 
     #[test]

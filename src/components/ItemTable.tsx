@@ -12,6 +12,8 @@ interface ItemTableProps {
   selected: Set<string>;
   rowStates: Record<string, RowState>;
   busy: boolean;
+  /** Incremented when updated items move into the "Up to date" section, to reveal it. */
+  revealUpToDate?: number;
   onToggle: (id: string) => void;
   onToggleAll: (ids: string[], checked: boolean) => void;
   onOpenDetails: (url: string) => void;
@@ -71,7 +73,7 @@ function StatusCell({
   const showBar = phase === "downloading" && percent != null;
   return (
     <div className="status-progress">
-      <span className="status-label">
+      <span className={phase === "queued" ? "status-label status-queued" : "status-label"}>
         {label}
         {showBar ? ` · ${percent}%` : ""}
       </span>
@@ -123,12 +125,32 @@ function SortHeader({
   );
 }
 
+function SectionToggle({
+  open,
+  label,
+  onToggle,
+}: {
+  open: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button type="button" className="section-toggle" aria-expanded={open} onClick={onToggle}>
+      <span className="section-chevron" aria-hidden="true">
+        {open ? "▾" : "▸"}
+      </span>
+      {label}
+    </button>
+  );
+}
+
 export function ItemTable({
   items,
   upToDate,
   selected,
   rowStates,
   busy,
+  revealUpToDate = 0,
   onToggle,
   onToggleAll,
   onOpenDetails,
@@ -139,13 +161,40 @@ export function ItemTable({
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const selectAllRef = useRef<HTMLInputElement>(null);
   const [sort, setSort] = useState<SortState | null>(null);
+  const [updatesOpen, setUpdatesOpen] = useState(true);
+  const [upToDateOpen, setUpToDateOpen] = useState(true);
+
+  // A finished update lands in "Up to date": make sure the section is visible so the row
+  // does not disappear from the update list without a trace.
+  useEffect(() => {
+    if (revealUpToDate > 0) {
+      setUpToDateOpen(true);
+    }
+  }, [revealUpToDate]);
 
   const sortedItems = useMemo(() => sortItems(items, sort), [items, sort]);
+  const sortableUpToDate = useMemo(
+    () =>
+      upToDate.map((item) => ({
+        ...item,
+        availableVersion: item.latestVersion ?? "",
+      })),
+    [upToDate],
+  );
+  const sortedUpToDate = useMemo(
+    () => sortItems(sortableUpToDate, sort),
+    [sortableUpToDate, sort],
+  );
   const toggleSort = (key: SortKey) => setSort((current) => nextSort(current, key));
 
-  const ids = sortedItems.map((item) => item.id);
-  const selectedCount = sortedItems.filter((item) => selected.has(item.id)).length;
-  const allSelected = sortedItems.length > 0 && selectedCount === sortedItems.length;
+  const isDone = (id: string) => rowStates[id]?.result === "done";
+  const selectableItems = useMemo(
+    () => sortedItems.filter((item) => rowStates[item.id]?.result !== "done"),
+    [sortedItems, rowStates],
+  );
+  const ids = selectableItems.map((item) => item.id);
+  const selectedCount = selectableItems.filter((item) => selected.has(item.id)).length;
+  const allSelected = selectableItems.length > 0 && selectedCount === selectableItems.length;
   const someSelected = selectedCount > 0 && !allSelected;
 
   useEffect(() => {
@@ -164,7 +213,7 @@ export function ItemTable({
                 ref={selectAllRef}
                 type="checkbox"
                 checked={allSelected}
-                disabled={busy || sortedItems.length === 0}
+                disabled={busy || !updatesOpen || selectableItems.length === 0}
                 onChange={(event) => onToggleAll(ids, event.target.checked)}
                 aria-label={t("table.selectAll")}
               />
@@ -190,87 +239,33 @@ export function ItemTable({
           </tr>
         </thead>
         <tbody>
-          {sortedItems.map((item) => {
-            const isSelected = selected.has(item.id);
-            const categoryLabel = t(`categories.${item.category}`, { defaultValue: item.category });
-            return (
-              <tr key={item.id} className={isSelected ? "row row-selected" : "row"}>
-                <td className="col-check">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    disabled={busy}
-                    onChange={() => onToggle(item.id)}
-                    aria-label={t("table.selectItem", { name: item.name })}
-                  />
-                </td>
-                <td className="col-name">
-                  <div className="item-name">{item.name}</div>
-                  <div className="item-meta">
-                    <span className={`badge badge-${item.source}`}>{t(`sources.${item.source}`)}</span>
-                    <span className="meta-text">{categoryLabel}</span>
-                    {item.sizeBytes != null ? (
-                      <span className="meta-text">{formatBytes(item.sizeBytes, locale)}</span>
-                    ) : null}
-                    {item.detailsUrl ? (
-                      <button
-                        type="button"
-                        className="link-btn"
-                        onClick={() => onOpenDetails(item.detailsUrl as string)}
-                      >
-                        {t("actions.details")}
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="link-btn"
-                      disabled={busy}
-                      onClick={() => onIgnore(item)}
-                    >
-                      {t("actions.ignore")}
-                    </button>
-                  </div>
-                </td>
-                <td className="col-version">
-                  <span className="version">{item.installedVersion ?? t("table.unknown")}</span>
-                </td>
-                <td className="col-version">
-                  <span className="version version-new">{item.availableVersion}</span>
-                  {item.releaseDate ? (
-                    <div className="cell-sub">{formatDate(item.releaseDate, locale)}</div>
-                  ) : null}
-                </td>
-                <td className="col-status">
-                  <StatusCell
-                    state={rowStates[item.id]}
-                    id={item.id}
-                    busy={busy}
-                    onRetry={onRetry}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-        {upToDate.length > 0 ? (
-          <tbody className="tbody-current">
+          {sortedItems.length > 0 ? (
             <tr className="section-row">
-              <td colSpan={5}>{t("table.upToDateSection", { count: upToDate.length })}</td>
+              <td colSpan={5}>
+                <SectionToggle
+                  open={updatesOpen}
+                  label={t("table.updatesSection", { count: sortedItems.length })}
+                  onToggle={() => setUpdatesOpen((open) => !open)}
+                />
+              </td>
             </tr>
-            {upToDate.map((item, index) => {
-              const categoryLabel = t(`categories.${item.category}`, {
-                defaultValue: item.category,
-              });
-              return (
-                <Fragment key={`${item.kind}-${item.source}-${item.name}-${index}`}>
-                  <tr className="row row-current">
+          ) : null}
+          {updatesOpen
+            ? sortedItems.map((item) => {
+                const done = isDone(item.id);
+                const isSelected = !done && selected.has(item.id);
+                const categoryLabel = t(`categories.${item.category}`, {
+                  defaultValue: item.category,
+                });
+                return (
+                  <tr key={item.id} className={isSelected ? "row row-selected" : "row"}>
                     <td className="col-check">
                       <input
                         type="checkbox"
-                        checked={false}
-                        disabled
-                        readOnly
-                        aria-label={t("table.upToDate")}
+                        checked={isSelected}
+                        disabled={busy || done}
+                        onChange={() => onToggle(item.id)}
+                        aria-label={t("table.selectItem", { name: item.name })}
                       />
                     </td>
                     <td className="col-name">
@@ -280,6 +275,28 @@ export function ItemTable({
                           {t(`sources.${item.source}`)}
                         </span>
                         <span className="meta-text">{categoryLabel}</span>
+                        {item.sizeBytes != null ? (
+                          <span className="meta-text">
+                            {formatBytes(item.sizeBytes, locale)}
+                          </span>
+                        ) : null}
+                        {item.detailsUrl ? (
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => onOpenDetails(item.detailsUrl as string)}
+                          >
+                            {t("actions.details")}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="link-btn"
+                          disabled={busy}
+                          onClick={() => onIgnore(item)}
+                        >
+                          {t("actions.ignore")}
+                        </button>
                       </div>
                     </td>
                     <td className="col-version">
@@ -288,15 +305,84 @@ export function ItemTable({
                       </span>
                     </td>
                     <td className="col-version">
-                      <span className="version muted">{item.latestVersion ?? "—"}</span>
+                      <span className="version version-new">{item.availableVersion}</span>
+                      {item.releaseDate ? (
+                        <div className="cell-sub">{formatDate(item.releaseDate, locale)}</div>
+                      ) : null}
                     </td>
                     <td className="col-status">
-                      <span className="pill pill-good">✓ {t("table.upToDate")}</span>
+                      <StatusCell
+                        state={rowStates[item.id]}
+                        id={item.id}
+                        busy={busy}
+                        onRetry={onRetry}
+                      />
                     </td>
                   </tr>
-                </Fragment>
-              );
-            })}
+                );
+              })
+            : null}
+        </tbody>
+        {upToDate.length > 0 ? (
+          <tbody className="tbody-current">
+            <tr className="section-row">
+              <td colSpan={5}>
+                <SectionToggle
+                  open={upToDateOpen}
+                  label={t("table.upToDateSection", { count: upToDate.length })}
+                  onToggle={() => setUpToDateOpen((open) => !open)}
+                />
+              </td>
+            </tr>
+            {upToDateOpen
+              ? sortedUpToDate.map((item, index) => {
+                  const categoryLabel = t(`categories.${item.category}`, {
+                    defaultValue: item.category,
+                  });
+                  return (
+                    <Fragment key={`${item.kind}-${item.source}-${item.name}-${index}`}>
+                      <tr className="row row-current">
+                        <td className="col-check">
+                          <input
+                            type="checkbox"
+                            checked={false}
+                            disabled
+                            readOnly
+                            aria-label={t("table.upToDate")}
+                          />
+                        </td>
+                        <td className="col-name">
+                          <div className="item-name">{item.name}</div>
+                          <div className="item-meta">
+                            <span className={`badge badge-${item.source}`}>
+                              {t(`sources.${item.source}`)}
+                            </span>
+                            <span className="meta-text">{categoryLabel}</span>
+                          </div>
+                        </td>
+                        <td className="col-version">
+                          <span className="version">
+                            {item.installedVersion ?? t("table.unknown")}
+                          </span>
+                          {item.updatedAt ? (
+                            <div className="cell-sub">
+                              {t("table.updatedAt", {
+                                date: formatDate(item.updatedAt, locale),
+                              })}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="col-version">
+                          <span className="version muted">{item.latestVersion ?? "—"}</span>
+                        </td>
+                        <td className="col-status">
+                          <span className="pill pill-good">✓ {t("table.upToDate")}</span>
+                        </td>
+                      </tr>
+                    </Fragment>
+                  );
+                })
+              : null}
           </tbody>
         ) : null}
       </table>
