@@ -722,7 +722,7 @@ export default function App() {
         <div className="header-actions">
           <button
             type="button"
-            className="btn btn-secondary btn-icon btn-icon-sm"
+            className="btn btn-secondary btn-icon"
             onClick={() => setBackupsOpen(true)}
             disabled={busy}
             aria-label={t("backups.open")}
@@ -731,8 +731,8 @@ export default function App() {
           >
             <svg
               viewBox="0 0 24 24"
-              width="14"
-              height="14"
+              width="16"
+              height="16"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -747,7 +747,7 @@ export default function App() {
           </button>
           <button
             type="button"
-            className="btn btn-secondary btn-icon btn-icon-sm"
+            className="btn btn-secondary btn-icon"
             onClick={() => setHistoryOpen(true)}
             aria-label={t("history.open")}
             title={t("history.open")}
@@ -755,8 +755,8 @@ export default function App() {
           >
             <svg
               viewBox="0 0 24 24"
-              width="14"
-              height="14"
+              width="16"
+              height="16"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"

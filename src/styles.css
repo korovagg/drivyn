@@ -22,6 +22,8 @@
   --info-border: #bfdbfe;
   --info: #1d4ed8;
   --shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
 }
 
 /* Theme is resolved in JS (system / light / dark) and written to <html data-theme="…">. */
@@ -49,10 +51,38 @@
   --info-border: #1e3a8a;
   --info: #93c5fd;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  --scrollbar-thumb: #334155;
+  --scrollbar-thumb-hover: #475569;
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* Themed scrollbars (WebView2/Chromium). */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--scrollbar-thumb);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 html,
@@ -1053,11 +1083,6 @@ input[type="checkbox"]:disabled {
 .btn-icon {
   padding-left: 10px;
   padding-right: 10px;
-}
-
-.btn-icon-sm {
-  padding: 7px 9px;
-  border-radius: 8px;
 }
 
 .th-sort {
