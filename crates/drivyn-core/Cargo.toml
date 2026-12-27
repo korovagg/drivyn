@@ -6,7 +6,7 @@ authors = ["Korowin"]
 license = "MIT"
 repository = "https://github.com/korovagg/drivyn"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.89"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -15,7 +15,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "stream"] }
 futures-util = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
-sha1 = "0.10"
+sha1 = "0.11"
 encoding_rs = "0.8"
 regex = "1"
 url = "2"

@@ -6,7 +6,7 @@ authors = ["Korowin"]
 license = "MIT"
 repository = "https://github.com/korovagg/drivyn"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.97"
 
 [lib]
 name = "drivyn_lib"

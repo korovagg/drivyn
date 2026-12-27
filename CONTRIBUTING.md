@@ -10,7 +10,7 @@ Thanks for wanting to help! Bug reports, fixes, new vendor knowledge and transla
 
 ## Development setup
 
-Prerequisites: Windows 10/11 x64, Node.js 24+, pnpm 12+, Rust stable (MSVC toolchain), Visual Studio Build Tools with the “Desktop development with C++” workload.
+Prerequisites: Windows 10/11 x64, Node.js 26 LTS+, pnpm 12+, Rust stable (MSVC toolchain), Visual Studio Build Tools with the “Desktop development with C++” workload.
 
 ```powershell
 pnpm install

@@ -2,7 +2,7 @@
   "name": "drivyn",
   "private": true,
   "version": "0.2.1",
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.31.0",
   "type": "module",
   "description": "Drivyn — a lightweight driver and software updater for Windows.",
   "license": "MIT",
@@ -46,7 +46,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "jsdom": "^31.3.0",
-    "typescript": "~5.9.3",
+    "typescript": "~7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }

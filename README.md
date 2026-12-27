@@ -120,7 +120,7 @@ If you run into a problem in one of these areas, please open an issue with the r
 
 ## Build from source
 
-Prerequisites: Windows 10/11 x64, [Node.js](https://nodejs.org) 24+, [pnpm](https://pnpm.io) 12+, Rust stable (MSVC toolchain) and Visual Studio Build Tools with the “Desktop development with C++” workload, WebView2 runtime.
+Prerequisites: Windows 10/11 x64, [Node.js](https://nodejs.org) 26 LTS+, [pnpm](https://pnpm.io) 12+, Rust stable (MSVC toolchain) and Visual Studio Build Tools with the “Desktop development with C++” workload, WebView2 runtime.
 
 ```powershell
 pnpm install
