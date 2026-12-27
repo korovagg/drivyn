@@ -7,6 +7,7 @@ import { DismissButton } from "./components/DismissButton";
 import { ErrorText } from "./components/ErrorText";
 import { HistoryDialog } from "./components/HistoryDialog";
 import { ItemTable } from "./components/ItemTable";
+import { LogoMark } from "./components/LogoMark";
 import { Modal } from "./components/Modal";
 import { SettingsDialog } from "./components/SettingsDialog";
 import {
@@ -546,11 +547,7 @@ export default function App() {
       <header className="header">
         <div className="brand">
           <div className="brand-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3v11" />
-              <path d="M7 10l5 5 5-5" />
-              <path d="M5 20h14" />
-            </svg>
+            <LogoMark width={28} height={23} />
           </div>
           <div>
             <h1>{t("app.name")}</h1>

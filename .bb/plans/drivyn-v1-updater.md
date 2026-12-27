@@ -433,6 +433,15 @@ User tried 0.1.0 (settings dialog, AMD chipset update) and asked for four change
 
 Version bumped to **0.1.1** in the four files (locks updated). Checks before the release: `cargo fmt`/`clippy -D warnings` clean both crates; `drivyn-core`: **99 passed, 0 failed, 10 ignored**; live referer test passed; `pnpm check` (134 keys), `pnpm typecheck`, `pnpm test` (23), `pnpm build` OK.
 
+## 20. App icon from the new logo + header logo (2026-12-27, not released yet)
+
+User provided `D:\Desktop\drivyn.svg` (stylised “D” with arrow cutout and three speed bars) and asked for several app icon variants to choose from. Seven candidates were rendered (blue gradient, deep navy, frost light, circle, transparent glyph, midnight ring, mono light); user chose **A · Синий градиент** and replacing the header logo. The failed `question` call was superseded by this choice.
+
+- Final vector source: `src-tauri/icons/icon.svg` (256×256, blue gradient tile #2563eb→#0ea5e9, gloss, thin light border, white logo, logo width 160 = 62.5% of canvas). Temporary `design/icon-variants/` folder removed.
+- `scripts/gen-icons.mjs` now rasterizes `icon.svg` with `@resvg/resvg-js` (new devDependency 2.6.2): writes `32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png` (256) and `icon.ico` with PNG frames 16/24/32/48/64/128/256 (verified frame dimensions and readability of small sizes).
+- `src/components/LogoMark.tsx`: inline logo path in `currentColor`; `App.tsx` header `.brand-icon` now renders `<LogoMark width={28} height={23} />` (white on the existing gradient tile) instead of the old down-arrow glyph.
+- Checks: `pnpm check` 169 keys, typecheck, 40 tests, build OK; local `pnpm tauri build` OK. Version stays 0.2.1; **no commit tag/release/winget PR update yet** per user request “Не релизь пока”.
+
 ## 19. "Improve everything" batch → 0.2.0 (2026-12-27)
 
 User asked to implement the improvement list properly. Shipped in **0.2.0**:
