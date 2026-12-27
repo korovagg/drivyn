@@ -19,8 +19,6 @@ jobs:
           node-version: 24
 
       - uses: pnpm/action-setup@v6
-        with:
-          version: 12
 
       - uses: dtolnay/rust-toolchain@stable
         with:
