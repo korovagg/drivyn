@@ -34,6 +34,17 @@ jobs:
       - name: Check that the tag matches the app version
         run: node scripts/check-version.mjs ${{ github.ref_name }}
 
+      - name: Check that CHANGELOG.md has an entry for this version
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG.TrimStart("v")
+          $pattern = "^## \[$([regex]::Escape($version))\]"
+          if (-not (Select-String -Path CHANGELOG.md -Pattern $pattern -Quiet)) {
+            throw "CHANGELOG.md has no entry for $version"
+          }
+
       - name: Checks
         run: |
           pnpm check
@@ -85,3 +96,22 @@ jobs:
             The installer is not Authenticode-signed yet: if SmartScreen appears, choose **More info → Run anyway**. Self-updates are verified with the Tauri updater signature.
           releaseDraft: true
           prerelease: false
+
+      - name: Prepend changelog to draft release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG.TrimStart("v")
+          $lines = Get-Content CHANGELOG.md
+          $start = ($lines | Select-String -Pattern "^## \[$([regex]::Escape($version))\]" | Select-Object -First 1).LineNumber
+          if (-not $start) { throw "CHANGELOG.md has no entry for $version" }
+          $following = $lines | Select-Object -Skip $start | Select-String -Pattern '^## \[' | Select-Object -First 1
+          $end = if ($following) { $following.LineNumber + $start - 1 } else { $lines.Count }
+          $section = (($lines[$start..($end - 1)]) -join "`n").Trim()
+          $downloads = "### Downloads`n- ``Drivyn_${version}_x64-setup.exe`` $([char]0x2014) Windows 10/11 x64 installer (per-machine).`n`nThe installer is not Authenticode-signed yet: if SmartScreen appears, choose **More info $([char]0x2192) Run anyway**. Self-updates are verified with the Tauri updater signature."
+          $notesPath = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $body = "## Changes`n`n$section`n`n$downloads`n"
+          [IO.File]::WriteAllText($notesPath, $body, [Text.UTF8Encoding]::new($false))
+          gh release edit $env:TAG --notes-file $notesPath

@@ -37,28 +37,32 @@ so keeping it in sync matters.
 
 1. Bump the version in all four files, run `pnpm install` (updates `pnpm-lock.yaml` if needed),
    update `Cargo.lock` files if the version is recorded there, and merge the bump to `main`.
-2. Make sure `main` is green in CI.
-3. Tag and push (for example `v0.2.0`):
+2. Add a `CHANGELOG.md` section for the new version (the release workflow checks for it and
+   prepends it to the draft release notes).
+3. Make sure `main` is green in CI.
+4. Tag and push (for example `v0.2.0`):
 
    ```powershell
    git tag v0.2.0
    git push origin v0.2.0
    ```
 
-4. Wait for the **Release** workflow to finish. It runs all checks, builds the NSIS installer with
+5. Wait for the **Release** workflow to finish. It runs all checks, builds the NSIS installer with
    `tauri-action`, and creates a **draft** GitHub Release with:
    - `Drivyn_<version>_x64-setup.exe` — the per-machine installer;
    - `Drivyn_<version>_x64-setup.exe.sig` — updater signature (generated because
      `bundle.createUpdaterArtifacts` is `true`);
    - `latest.json` — the manifest read by installed copies from
      `https://github.com/korovagg/drivyn/releases/latest/download/latest.json`.
-5. Review the draft: check the notes, confirm the installer is present and that the file name matches
+
+   The workflow also prepends the matching `CHANGELOG.md` section to the draft release notes.
+6. Review the draft: check the notes and changelog, confirm the installer is present and that the file name matches
    `Drivyn_<version>_x64-setup.exe`. Optionally run the installer on a clean VM before publishing.
-6. **Publish the release** (not a draft, not a prerelease). Only then does `/releases/latest` point
+7. **Publish the release** (not a draft, not a prerelease). Only then does `/releases/latest` point
    to it.
-7. Update the winget manifest: publishing the release triggers the `Winget` workflow when the
+8. Update the winget manifest: publishing the release triggers the `Winget` workflow when the
    `WINGET_TOKEN` secret is set; otherwise update it manually (see [winget.md](winget.md)).
-8. Verify the self-update path when a previous version is installed: the older app should offer the
+9. Verify the self-update path when a previous version is installed: the older app should offer the
    new version on startup (or via “Check for app updates”), verify the signature, install and relaunch.
 
 ## Rollback
