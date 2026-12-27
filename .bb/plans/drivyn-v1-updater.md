@@ -433,6 +433,27 @@ User tried 0.1.0 (settings dialog, AMD chipset update) and asked for four change
 
 Version bumped to **0.1.1** in the four files (locks updated). Checks before the release: `cargo fmt`/`clippy -D warnings` clean both crates; `drivyn-core`: **99 passed, 0 failed, 10 ignored**; live referer test passed; `pnpm check` (134 keys), `pnpm typecheck`, `pnpm test` (23), `pnpm build` OK.
 
+## 19. "Improve everything" batch → 0.2.0 (2026-12-27)
+
+User asked to implement the improvement list properly. Shipped in **0.2.0**:
+
+- Startup checks: `src/lib/preferences.ts` (`drivyn.autoScan`, default on), App runs `runScan()` once after event listeners are ready; toggle in Settings.
+- Ignore update version: `drivyn.ignoredUpdates` localStorage (`id + version`), "Ignore" link in the row meta; ignored versions are filtered from the list and a newer version is offered again; managed in Settings (show again / clear all).
+- Retry failed items: `runInstall(idsOverride?)`; "Retry" in the failed status cell calls `runInstall([id])`.
+- Sortable table columns (name/installed/available, numeric-aware versions; `src/lib/sort.ts` + tests).
+- Driver backups dialog (header icon): lists snapshots (`backups::list_backups`), opens the folder (`open_data_folder`), restores via `pnputil /add-driver <dir>\*.inf /subdirs /install` with two-step confirmation (`backups::restore_backup`, new `ErrorCode::DriverRestoreFailed`). Unit tests for listing/resolve/args; restore not executed against real hardware.
+- Update history: core `history.rs` (`history.json` next to the exe, last 200 entries, newest first, corrupt file ignored), written by the real job runtime (`record_history`); `get_history` + `HistoryDialog.tsx` (header clock icon). Unit tests.
+- Logs tools: "Copy diagnostics" (`buildDiagnostics`: version, language, platform UA, last 150 log lines; `copy_to_clipboard` → PowerShell `Set-Clipboard` via env var, 30K char limit) and "Open logs folder" in the log drawer header.
+- App update release notes: "What's new" button in the update banner when `update.notes` exists → `Modal` with the release notes.
+- Core refactor: install orchestration moved from `src-tauri/src/commands.rs` into `crates/drivyn-core/src/job.rs` (`JobEvents`, `JobRuntime`, `RealRuntime`, `run_item`, `install_items`); `commands.rs` is a thin Tauri adapter (`TauriJobEvents`). Scenario tests with `StubRuntime`/`RecordingEvents`: empty ids rejected, unknown ids, backup failure skips drivers but runs software, driver reboot skips remaining drivers but not software, pending restart only when new, failed items keep error + history code. New shared `Modal.tsx`.
+- CI/infra: `.github/dependabot.yml` (npm, both cargo dirs, actions weekly); `.github/workflows/winget.yml` (release published / workflow_dispatch → `wingetcreate update ... --submit` when secret `WINGET_TOKEN` exists, otherwise notice; validated by the v0.2.0 release run `52148302560` which succeeded with the notice).
+- README/docs updated (new features, `history.json`, testing status: backup restore covered by unit tests only; `docs/winget.md` "Automatic manifest updates"; `docs/releasing.md` `WINGET_TOKEN`).
+- Checks: clippy/fmt clean both crates; drivyn-core **121 passed, 0 failed, 10 ignored**; `pnpm check` 169 keys, typecheck, test 40, build OK; local release build OK.
+
+Release **0.2.0**: commit `f02fbc3`, tag `v0.2.0`; CI and Release run `52146773204` success; v0.2.0 published latest 2026-12-27T17:54:34Z — `Drivyn_0.2.0_x64-setup.exe` (2,674,664 bytes, SHA-256 `1681C7B663D11BFF2C7CF37951959BB2235B47189821B20C915B54E94164AE9F`), `.sig`, `latest.json` 0.2.0 (asset URL 206 `application/octet-stream`). Winget PR #518904 retitled “Add Korowin.Drivyn version 0.2.0”, branch force-updated to `fbcb9e096bb7135a094bab9a77179046dc73325f` (parent upstream master `bdf7c5e8`, base_tree `5f963fed`), 3 files under `manifests/k/Korowin/Drivyn/0.2.0`; still OPEN. Dependabot opened PRs (typescript 7.1.2 CI failed, sha1 0.11.0 CI passed) — not merged.
+
+Not done in this batch (needs decisions/resources): Authenticode signing (no certificate), clean VM/Windows 10 testing, privilege split (non-elevated UI + elevated helper), tray/background mode, msstore source, extra languages; `WINGET_TOKEN` secret not configured yet.
+
 ## 18. Winget running-app failure + error details dialog → 0.1.3 (2026-12-27)
 
 User feedback after 0.1.2: (a) README listed “in-app self-update from one release to another” as untested, but the user had already done the in-app self-update; (b) updating CrystalDiskInfo 9.9.2 → 9.9.6 while it was running failed with `WingetInstallFailed {"code": "0x8A150006"}`: winget output `Installer failed with exit code: 1`, log `CrystalDewWorld.CrystalDiskInfo.9.9.6-26-12-27-18-53-56.log` (Inno Setup 6.2.2 suppressed the “Приложение CrystalDiskInfo уже запущено…” message box, `Got EAbort exception`, exit 1). Winget returns the generic `0x8A150006` (`APPINSTALLER_CLI_ERROR_SHELLEXEC_INSTALL_FAILED`), not one of the in-use codes `0x8A150101/103/111`, so the `WingetPackageInUse` message never appeared.
