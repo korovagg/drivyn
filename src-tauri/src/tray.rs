@@ -1,15 +1,16 @@
 //! System tray icon, close-to-tray behaviour and the background update check timer.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{App, AppHandle, Emitter, Manager, Wry};
+use tokio::sync::Notify;
 
 pub const EVENT_TRAY_CHECK: &str = "tray-check";
 pub const EVENT_BACKGROUND_CHECK: &str = "background-check";
-const BACKGROUND_INTERVAL: Duration = Duration::from_secs(3 * 60 * 60);
+pub const DEFAULT_BACKGROUND_INTERVAL_SECS: u64 = 3 * 60 * 60;
 
 /// Tray menu items whose labels are localized by the frontend.
 pub struct TrayHandles {
@@ -18,8 +19,22 @@ pub struct TrayHandles {
     pub quit: MenuItem<Wry>,
 }
 
-/// Whether periodic background checks are enabled (set from the frontend setting).
-pub struct BackgroundChecks(pub AtomicBool);
+/// Background check settings (updated from the frontend; `notify` restarts the timer).
+pub struct BackgroundChecks {
+    pub enabled: AtomicBool,
+    pub interval_secs: AtomicU64,
+    pub notify: Notify,
+}
+
+impl Default for BackgroundChecks {
+    fn default() -> Self {
+        Self {
+            enabled: AtomicBool::new(true),
+            interval_secs: AtomicU64::new(DEFAULT_BACKGROUND_INTERVAL_SECS),
+            notify: Notify::new(),
+        }
+    }
+}
 
 pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -69,9 +84,24 @@ pub fn setup(app: &App) -> tauri::Result<()> {
 pub fn spawn_background_timer(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(BACKGROUND_INTERVAL).await;
-            if app.state::<BackgroundChecks>().0.load(Ordering::SeqCst) {
-                let _ = app.emit(EVENT_BACKGROUND_CHECK, ());
+            let (enabled, seconds) = {
+                let state = app.state::<BackgroundChecks>();
+                (
+                    state.enabled.load(Ordering::SeqCst),
+                    state.interval_secs.load(Ordering::SeqCst),
+                )
+            };
+            let wait = Duration::from_secs(seconds.clamp(60, 7 * 24 * 3600));
+            let sleep = tokio::time::sleep(wait);
+            tokio::pin!(sleep);
+            let state = app.state::<BackgroundChecks>();
+            tokio::select! {
+                _ = &mut sleep => {
+                    if enabled {
+                        let _ = app.emit(EVENT_BACKGROUND_CHECK, ());
+                    }
+                }
+                _ = state.notify.notified() => {}
             }
         }
     });

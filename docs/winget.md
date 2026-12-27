@@ -57,59 +57,16 @@ wingetcreate update Korowin.Drivyn --version <new version> --urls https://github
 
 This updates the version, installer URL and SHA-256 automatically and opens a pull request.
 
-## Automatic manifest updates (`WINGET_TOKEN`)
+## Automatic manifest updates
 
 `.github/workflows/winget.yml` runs when a GitHub Release is published (or manually via
-`workflow_dispatch`). It installs `wingetcreate` and runs `wingetcreate update --submit` with the
-installer URL and the release version. Without a token the workflow only prints a notice and does
-nothing; to enable it, add a repository secret called **`WINGET_TOKEN`**.
+`workflow_dispatch`) and executes `wingetcreate update --submit` with the release version and
+installer URL. It uses the repository secret `WINGET_TOKEN` (classic personal access token with
+the `public_repo` scope); without it the workflow only prints a notice.
 
-`wingetcreate` opens the pull request in `microsoft/winget-pkgs` from your fork, which the
-automatic `GITHUB_TOKEN` cannot do. Use a **classic personal access token with the `public_repo`
-scope**:
-
-### 1. Create the token
-
-1. Open GitHub → click your avatar → **Settings** → **Developer settings** → **Personal access
-   tokens** → **Tokens (classic)** → **Generate new token (classic)**.
-2. Fill in:
-   - **Note:** `Drivyn winget updates` (any name);
-   - **Expiration:** for example one year (when it expires, generate a new token and replace the
-     secret);
-   - **Select scopes:** tick **`public_repo`** only. Nothing else is needed.
-3. Click **Generate token**, copy the value (`ghp_…`). GitHub shows it only once.
-
-### 2. Add the secret to the repository
-
-**In the browser:** open
-`https://github.com/korovagg/drivyn/settings/secrets/actions` → **New repository secret** → name
-`WINGET_TOKEN`, value = the token → **Add secret**.
-
-**Or with the GitHub CLI:**
-
-```powershell
-gh secret set WINGET_TOKEN --repo korovagg/drivyn
-```
-
-(paste the token when prompted). Check that the secret exists with
-`gh secret list --repo korovagg/drivyn`.
-
-### 3. How it is used
-
-- **Automatically:** publish a GitHub Release (the `Release` workflow creates a draft; publishing
-  it triggers the `Winget` workflow, which opens or updates the manifest pull request).
-- **Manually:** GitHub → **Actions** → **Winget** → **Run workflow** → enter the version without
-  `v` (for example `0.2.0`). The release assets must already be published.
-- Check the result in **Actions** for the `Winget` run and in the pull requests of
-  `microsoft/winget-pkgs`.
-
-### Notes
-
-- `wingetcreate update` looks up the current manifest in `microsoft/winget-pkgs`, so the package
-  must already be merged there. Until the first manifest PR (#518904) is merged, update that PR
-  manually by editing its files in the fork branch.
-- The token is only exposed to this repository's workflows. Do not commit it or put it into
-  `.github/dependabot.yml` / code; if it leaks, revoke it on the same **Tokens (classic)** page.
+`wingetcreate update` looks up the current manifest in `microsoft/winget-pkgs`, so
+`Korowin.Drivyn` must already be merged there. Until the first manifest PR is merged, update it
+manually in its fork branch.
 
 ## Notes
 

@@ -15,6 +15,7 @@
       {
         "label": "main",
         "title": "Drivyn",
+        "visible": false,
         "width": 920,
         "height": 640,
         "minWidth": 760,

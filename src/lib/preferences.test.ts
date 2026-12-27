@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import {
   addIgnoredUpdate,
+  BACKGROUND_INTERVAL_OPTIONS,
+  DEFAULT_BACKGROUND_INTERVAL_HOURS,
   ignoredKey,
   isUpdateIgnored,
+  normalizeAutoAppUpdates,
   normalizeAutoScan,
   normalizeBackgroundChecks,
+  normalizeBackgroundInterval,
+  normalizeStartMinimized,
   parseIgnoredUpdates,
   removeIgnoredUpdate,
 } from "./preferences";
@@ -19,10 +24,35 @@ describe("startup scan setting", () => {
     expect(normalizeAutoScan("off")).toBe(false);
   });
 
+  it("automatic Drivyn update checks default to on", () => {
+    expect(normalizeAutoAppUpdates(null)).toBe(true);
+    expect(normalizeAutoAppUpdates("on")).toBe(true);
+    expect(normalizeAutoAppUpdates("off")).toBe(false);
+  });
+
   it("background checks default to on and only an explicit off disables them", () => {
     expect(normalizeBackgroundChecks(null)).toBe(true);
     expect(normalizeBackgroundChecks("on")).toBe(true);
     expect(normalizeBackgroundChecks("off")).toBe(false);
+  });
+
+  it("accepts only supported background intervals and defaults to 3 hours", () => {
+    expect(BACKGROUND_INTERVAL_OPTIONS).toEqual([1, 3, 6, 12, 24]);
+    expect(DEFAULT_BACKGROUND_INTERVAL_HOURS).toBe(3);
+    for (const hours of BACKGROUND_INTERVAL_OPTIONS) {
+      expect(normalizeBackgroundInterval(String(hours))).toBe(hours);
+      expect(normalizeBackgroundInterval(hours)).toBe(hours);
+    }
+    expect(normalizeBackgroundInterval(null)).toBe(3);
+    expect(normalizeBackgroundInterval("")).toBe(3);
+    expect(normalizeBackgroundInterval("4")).toBe(3);
+    expect(normalizeBackgroundInterval("abc")).toBe(3);
+  });
+
+  it("start minimized defaults to on unless explicitly off", () => {
+    expect(normalizeStartMinimized(null)).toBe(true);
+    expect(normalizeStartMinimized("on")).toBe(true);
+    expect(normalizeStartMinimized("off")).toBe(false);
   });
 });
 

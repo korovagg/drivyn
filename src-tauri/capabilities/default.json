@@ -3,5 +3,11 @@
   "identifier": "default",
   "description": "Capabilities for the Drivyn main window",
   "windows": ["main"],
-  "permissions": ["core:default", "updater:default", "process:allow-restart", "notification:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-is-visible",
+    "updater:default",
+    "process:allow-restart",
+    "notification:default"
+  ]
 }

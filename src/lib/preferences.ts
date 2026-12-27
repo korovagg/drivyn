@@ -1,8 +1,14 @@
 // Local UI preferences stored in localStorage: startup scan and ignored updates.
 
 export const AUTO_SCAN_STORAGE_KEY = "drivyn.autoScan";
+export const AUTO_APP_UPDATES_STORAGE_KEY = "drivyn.autoAppUpdates";
 export const BACKGROUND_CHECKS_STORAGE_KEY = "drivyn.backgroundChecks";
+export const BACKGROUND_INTERVAL_STORAGE_KEY = "drivyn.backgroundIntervalHours";
+export const START_MINIMIZED_STORAGE_KEY = "drivyn.startMinimized";
 export const IGNORED_UPDATES_STORAGE_KEY = "drivyn.ignoredUpdates";
+
+export const BACKGROUND_INTERVAL_OPTIONS = [1, 3, 6, 12, 24] as const;
+export const DEFAULT_BACKGROUND_INTERVAL_HOURS = 3;
 
 export interface IgnoredUpdate {
   id: string;
@@ -35,6 +41,27 @@ export function writeAutoScanSetting(enabled: boolean): void {
   }
 }
 
+/** Automatic checks for Drivyn updates are enabled unless explicitly turned off. */
+export function normalizeAutoAppUpdates(value: string | null | undefined): boolean {
+  return value !== "off";
+}
+
+export function readAutoAppUpdatesSetting(): boolean {
+  try {
+    return normalizeAutoAppUpdates(localStorage.getItem(AUTO_APP_UPDATES_STORAGE_KEY));
+  } catch {
+    return true;
+  }
+}
+
+export function writeAutoAppUpdatesSetting(enabled: boolean): void {
+  try {
+    localStorage.setItem(AUTO_APP_UPDATES_STORAGE_KEY, enabled ? "on" : "off");
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 /** Background checks are enabled unless the user explicitly turned them off. */
 export function normalizeBackgroundChecks(value: string | null | undefined): boolean {
   return value !== "off";
@@ -51,6 +78,51 @@ export function readBackgroundChecksSetting(): boolean {
 export function writeBackgroundChecksSetting(enabled: boolean): void {
   try {
     localStorage.setItem(BACKGROUND_CHECKS_STORAGE_KEY, enabled ? "on" : "off");
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+/** Accepts only the supported hour values; anything else falls back to 3 hours. */
+export function normalizeBackgroundInterval(value: string | number | null | undefined): number {
+  const parsed = typeof value === "number" ? value : Number.parseInt(value ?? "", 10);
+  return (BACKGROUND_INTERVAL_OPTIONS as readonly number[]).includes(parsed)
+    ? parsed
+    : DEFAULT_BACKGROUND_INTERVAL_HOURS;
+}
+
+export function readBackgroundIntervalHours(): number {
+  try {
+    return normalizeBackgroundInterval(localStorage.getItem(BACKGROUND_INTERVAL_STORAGE_KEY));
+  } catch {
+    return DEFAULT_BACKGROUND_INTERVAL_HOURS;
+  }
+}
+
+export function writeBackgroundIntervalHours(hours: number): void {
+  try {
+    localStorage.setItem(BACKGROUND_INTERVAL_STORAGE_KEY, String(normalizeBackgroundInterval(hours)));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+/** Starting minimized to the tray is enabled unless explicitly turned off. */
+export function normalizeStartMinimized(value: string | null | undefined): boolean {
+  return value !== "off";
+}
+
+export function readStartMinimizedSetting(): boolean {
+  try {
+    return normalizeStartMinimized(localStorage.getItem(START_MINIMIZED_STORAGE_KEY));
+  } catch {
+    return true;
+  }
+}
+
+export function writeStartMinimizedSetting(enabled: boolean): void {
+  try {
+    localStorage.setItem(START_MINIMIZED_STORAGE_KEY, enabled ? "on" : "off");
   } catch {
     // Ignore storage errors.
   }

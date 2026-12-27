@@ -6,13 +6,14 @@
 - Drivers: Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
 - Programs: everything `winget` can upgrade.
 - Lists available updates and what is already up to date (installed vs. latest version), with search and sortable columns.
-- Checks for updates when Drivyn starts (can be turned off in Settings) and periodically in the background (tray icon).
-- Closing the window keeps Drivyn in the notification area; background checks show a Windows notification when updates are found.
+- Checks for updates when Drivyn starts (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates.
+- Closing the window keeps Drivyn in the notification area; background checks notify you when updates are found. Drivyn can start with Windows and start minimized to the tray.
 - Runs without administrator rights: the UI starts normally, and a UAC prompt appears only for privileged actions (installing updates, restoring a driver backup, restarting).
 - Shows a restart banner when an installed update reports that Windows needs a restart.
 - Driver export with `pnputil` and a best-effort System Restore point; SHA-1 (when published) and Authenticode checks before a vendor installer runs; downloads only from allowlisted vendor hosts.
 - Retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
-- Settings dialog: theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks, ignored updates — stored locally.
+- About window with project links and developer contacts: Korowin (@korovagg), korowin.win.
+- Settings dialog: theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks (with interval), automatic Drivyn update checks, autostart/start minimized, and ignored updates — stored locally (autostart lives in the current user's Windows Run key).
 - English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English). No telemetry.
 
 ## Download
@@ -62,10 +63,10 @@ Or open Device Manager → the device → **Update driver** → **Browse** → t
 
 Drivyn keeps its data next to `drivyn.exe` (for the installer: `C:\Program Files\Drivyn\`):
 
-- `logs\drivyn.log` — log (rotated to `drivyn.log.1` at 5 MB).
-- `downloads\` — downloaded vendor installers (removed after installation).
-- `driver-backups\` — the last three driver snapshots.
-- `history.json` — local update history (last 200 results).
+- `logs\drivyn.log` — log (rotated to `drivyn.log.1` at 5 MB); this folder is writable by all users so the non-elevated UI can write its log.
+- `downloads\` — downloaded vendor installers (removed after installation), written only by the elevated helper.
+- `driver-backups\` — the last three driver snapshots, written only by the elevated helper.
+- `history.json` — local update history (last 200 results), written by the elevated helper.
 
 ## Privacy and network endpoints
 
@@ -115,7 +116,7 @@ Not tested yet:
 - NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
 - the installed-version check after a real AMD update (covered by unit tests only; no newer AMD update was available on the test machine);
 - restoring drivers from a backup (covered by unit tests only; restore was not executed against real hardware);
-- the elevated helper (UAC prompt) and tray/background flow end-to-end: the non-elevated UI, helper protocol, tray and timer are compile- and unit-tested, but a real install/restore through the elevated helper still needs a manual check;
+- the elevated helper (UAC prompt), tray/background notifications and Windows sign-in autostart end-to-end: the non-elevated UI, helper protocol, tray, timer, settings and the Run-key round trip are compile- and unit-tested, but a real install/restore through the elevated helper and an actual Windows sign-in still need a manual check;
 - other hardware, ARM64 and WSUS/group-policy environments;
 - `winget install Korowin.Drivyn` (the manifest is still in review).
 

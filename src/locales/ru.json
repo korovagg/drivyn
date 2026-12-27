@@ -128,8 +128,20 @@
   "footer": {
     "license": "Лицензия MIT",
     "privacy": "Конфиденциальность",
+    "about": "О программе",
     "checkAppUpdates": "Проверить обновления приложения",
     "version": "v{{version}}"
+  },
+  "about": {
+    "title": "О программе Drivyn",
+    "description": "Лёгкий апдейтер драйверов и программ для Windows.",
+    "developer": "Разработчик",
+    "website": "Сайт",
+    "repository": "Репозиторий на GitHub",
+    "license": "Лицензия",
+    "issues": "Поддержка",
+    "reportIssue": "Сообщить о проблеме",
+    "madeWith": "Сделано на Rust, Tauri и React. Без телеметрии."
   },
   "settings": {
     "open": "Настройки",
@@ -142,7 +154,16 @@
     "language": "Язык",
     "languageAuto": "Авто (язык системы)",
     "autoScan": "Проверять обновления при запуске Drivyn",
+    "autoAppUpdates": "Проверять обновления Drivyn автоматически",
     "backgroundChecks": "Проверять обновления в фоне",
+    "backgroundInterval": "Интервал проверки",
+    "backgroundInterval1": "Каждый час",
+    "backgroundInterval3": "Каждые 3 часа",
+    "backgroundInterval6": "Каждые 6 часов",
+    "backgroundInterval12": "Каждые 12 часов",
+    "backgroundInterval24": "Каждые 24 часа",
+    "autostart": "Запускать Drivyn при входе в Windows",
+    "startMinimized": "Запускать свёрнутым в трей",
     "ignoredTitle": "Игнорируемые обновления",
     "ignoredEmpty": "Игнорируемых обновлений нет.",
     "showAgain": "Показывать снова",
@@ -177,7 +198,8 @@
     "tooltipUpToDate": "Drivyn — всё актуально"
   },
   "notifications": {
-    "updatesFound": "Доступно обновлений: {{count}}"
+    "updatesFound": "Доступно обновлений: {{count}}",
+    "updaterAvailable": "Доступна версия Drivyn {{version}}"
   },
   "errors": {
     "details": "Подробности",
@@ -221,6 +243,7 @@
     "reboot_failed": "Не удалось перезагрузить компьютер.",
     "elevation_cancelled": "Для продолжения требуется подтверждение прав администратора.",
     "helper_unavailable": "Не удалось запустить привилегированный помощник.",
+    "autostart_failed": "Не удалось изменить параметр автозагрузки Windows.",
     "io_failed": "Ошибка файловой операции."
   }
 }

@@ -1170,3 +1170,94 @@ input[type="checkbox"]:disabled {
   margin-top: 8px;
 }
 
+
+.about-modal {
+  width: min(480px, 100%);
+}
+
+.about-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.about-logo {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  color: #fff;
+  background: linear-gradient(135deg, var(--accent), #0ea5e9);
+  box-shadow: var(--shadow);
+  flex: none;
+}
+
+.about-name {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.about-version {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.about-description {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.about-links {
+  margin: 0 0 14px;
+  padding: 0;
+}
+
+.about-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.about-row:first-child {
+  border-top: none;
+}
+
+.about-row dt {
+  color: var(--muted);
+  flex: none;
+}
+
+.about-row dd {
+  margin: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.about-made {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setting-field {
+  margin-top: 10px;
+}
+
+.setting-sub {
+  margin-left: 24px;
+}
+
+.setting-sublabel {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}

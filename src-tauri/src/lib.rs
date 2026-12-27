@@ -10,11 +10,11 @@ mod elevated;
 mod tray;
 
 pub use drivyn_core::{
-    backups, clipboard, decode, devices, errors, hardware, helper, history, http, install, job,
-    log, model, paths, reboot, safety, state, vendors, version, winget, wua,
+    autostart, backups, clipboard, decode, devices, errors, hardware, helper, history, http,
+    install, job, log, model, paths, reboot, safety, state, vendors, version, winget, wua,
 };
 
-use std::sync::atomic::AtomicBool;
+use tauri::Manager;
 
 use crate::http::Http;
 use crate::state::AppState;
@@ -46,6 +46,8 @@ pub fn run() {
         }
     };
 
+    let start_minimized = args.iter().any(|arg| arg == autostart::MINIMIZED_ARG);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray::show_main_window(app);
@@ -54,10 +56,17 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_notification::init())
         .manage(AppState::new(http))
-        .manage(tray::BackgroundChecks(AtomicBool::new(true)))
-        .setup(|app| {
+        .manage(tray::BackgroundChecks::default())
+        .setup(move |app| {
             tray::setup(app)?;
             tray::spawn_background_timer(app.handle().clone());
+            autostart::refresh_if_enabled();
+            if !start_minimized {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -78,7 +87,9 @@ pub fn run() {
             commands::copy_to_clipboard,
             commands::update_tray_menu,
             commands::set_tray_tooltip,
-            commands::set_background_checks
+            commands::set_background_checks,
+            commands::get_autostart,
+            commands::set_autostart
         ])
         .run(tauri::generate_context!())
         .expect("error while running Drivyn");

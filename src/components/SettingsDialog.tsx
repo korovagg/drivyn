@@ -2,7 +2,11 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SUPPORTED_LANGUAGES, normalizeLanguageSetting, type LanguageSetting } from "../i18n";
-import { ignoredKey, type IgnoredUpdate } from "../lib/preferences";
+import {
+  BACKGROUND_INTERVAL_OPTIONS,
+  ignoredKey,
+  type IgnoredUpdate,
+} from "../lib/preferences";
 import type { ThemeSetting } from "../theme";
 
 interface SettingsDialogProps {
@@ -10,12 +14,20 @@ interface SettingsDialogProps {
   theme: ThemeSetting;
   language: LanguageSetting;
   autoScan: boolean;
+  autoAppUpdates: boolean;
   backgroundChecks: boolean;
+  backgroundIntervalHours: number;
+  autostart: boolean;
+  startMinimized: boolean;
   ignoredUpdates: IgnoredUpdate[];
   onThemeChange: (theme: ThemeSetting) => void;
   onLanguageChange: (language: LanguageSetting) => void;
   onAutoScanChange: (enabled: boolean) => void;
+  onAutoAppUpdatesChange: (enabled: boolean) => void;
   onBackgroundChecksChange: (enabled: boolean) => void;
+  onBackgroundIntervalChange: (hours: number) => void;
+  onAutostartChange: (enabled: boolean) => void;
+  onStartMinimizedChange: (enabled: boolean) => void;
   onRestoreIgnored: (entry: IgnoredUpdate) => void;
   onClearIgnored: () => void;
   onClose: () => void;
@@ -29,12 +41,20 @@ export function SettingsDialog({
   theme,
   language,
   autoScan,
+  autoAppUpdates,
   backgroundChecks,
+  backgroundIntervalHours,
+  autostart,
+  startMinimized,
   ignoredUpdates,
   onThemeChange,
   onLanguageChange,
   onAutoScanChange,
+  onAutoAppUpdatesChange,
   onBackgroundChecksChange,
+  onBackgroundIntervalChange,
+  onAutostartChange,
+  onStartMinimizedChange,
   onRestoreIgnored,
   onClearIgnored,
   onClose,
@@ -64,6 +84,14 @@ export function SettingsDialog({
     system: t("settings.themeSystem"),
     light: t("settings.themeLight"),
     dark: t("settings.themeDark"),
+  };
+
+  const intervalLabels: Record<number, string> = {
+    1: t("settings.backgroundInterval1"),
+    3: t("settings.backgroundInterval3"),
+    6: t("settings.backgroundInterval6"),
+    12: t("settings.backgroundInterval12"),
+    24: t("settings.backgroundInterval24"),
   };
 
   return (
@@ -141,10 +169,56 @@ export function SettingsDialog({
           <label className="setting-toggle setting-toggle-spaced">
             <input
               type="checkbox"
+              checked={autoAppUpdates}
+              onChange={(event) => onAutoAppUpdatesChange(event.target.checked)}
+            />
+            <span>{t("settings.autoAppUpdates")}</span>
+          </label>
+          <label className="setting-toggle setting-toggle-spaced">
+            <input
+              type="checkbox"
               checked={backgroundChecks}
               onChange={(event) => onBackgroundChecksChange(event.target.checked)}
             />
             <span>{t("settings.backgroundChecks")}</span>
+          </label>
+          <div className="setting-field setting-sub">
+            <label className="setting-sublabel" htmlFor="settings-background-interval">
+              {t("settings.backgroundInterval")}
+            </label>
+            <select
+              id="settings-background-interval"
+              className="settings-select"
+              value={backgroundIntervalHours}
+              disabled={!backgroundChecks}
+              onChange={(event) => onBackgroundIntervalChange(Number(event.target.value))}
+            >
+              {BACKGROUND_INTERVAL_OPTIONS.map((hours) => (
+                <option key={hours} value={hours}>
+                  {intervalLabels[hours]}
+                </option>
+              ))}
+            </select>
+          </div>
+        </section>
+
+        <section className="setting-group">
+          <label className="setting-toggle">
+            <input
+              type="checkbox"
+              checked={autostart}
+              onChange={(event) => onAutostartChange(event.target.checked)}
+            />
+            <span>{t("settings.autostart")}</span>
+          </label>
+          <label className="setting-toggle setting-toggle-spaced">
+            <input
+              type="checkbox"
+              checked={startMinimized}
+              disabled={!autostart}
+              onChange={(event) => onStartMinimizedChange(event.target.checked)}
+            />
+            <span>{t("settings.startMinimized")}</span>
           </label>
         </section>
 

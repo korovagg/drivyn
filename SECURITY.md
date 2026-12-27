@@ -1,6 +1,6 @@
 # Security Policy
 
-Drivyn runs with administrator rights and starts vendor installers on your PC, so security reports are taken seriously.
+Drivyn installs drivers and programs and starts vendor installers on your PC, so security reports are taken seriously.
 
 ## Reporting a vulnerability
 

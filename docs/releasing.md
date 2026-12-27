@@ -17,9 +17,9 @@ updater artifacts are signed with the Tauri updater key, which is what installed
 2. **GitHub Actions** is enabled for the repository (`Settings → Actions → General`). Workflows use
    only the automatic `GITHUB_TOKEN` (`permissions: contents: write` in `release.yml`).
 
-3. **Winget token** (optional): add the secret `WINGET_TOKEN` (classic PAT with `public_repo`) so
-   the `Winget` workflow can open the manifest update PR automatically after a release is
-   published. See [winget.md](winget.md).
+3. **Winget token:** the `Winget` workflow uses the repository secret `WINGET_TOKEN` (classic PAT
+   with `public_repo`) to open the manifest update PR after a release is published. See
+   [winget.md](winget.md).
 
 ## Version numbers
 

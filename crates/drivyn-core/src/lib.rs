@@ -8,6 +8,7 @@
 //! - [`install`], [`safety`], [`reboot`] — download/verify/run installers, backups, restart detection;
 //! - [`model`], [`errors`], [`state`], [`paths`], [`log`], [`http`], [`version`], [`decode`] — shared plumbing.
 
+pub mod autostart;
 pub mod backups;
 pub mod clipboard;
 pub mod decode;

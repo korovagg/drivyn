@@ -185,8 +185,16 @@ export function setTrayTooltip(text: string): Promise<void> {
   return invoke<void>("set_tray_tooltip", { text });
 }
 
-export function setBackgroundChecks(enabled: boolean): Promise<void> {
-  return invoke<void>("set_background_checks", { enabled });
+export function setBackgroundChecks(enabled: boolean, intervalHours: number): Promise<void> {
+  return invoke<void>("set_background_checks", { enabled, intervalHours });
+}
+
+export function getAutostart(): Promise<boolean> {
+  return invoke<boolean>("get_autostart");
+}
+
+export function setAutostart(enabled: boolean, minimized: boolean): Promise<void> {
+  return invoke<void>("set_autostart", { enabled, minimized });
 }
 
 export function onEvent<T>(event: string, handler: (payload: T) => void): Promise<UnlistenFn> {

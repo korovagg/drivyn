@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
+import { AboutDialog } from "./components/AboutDialog";
 import { BackupsDialog } from "./components/BackupsDialog";
 import { DismissButton } from "./components/DismissButton";
 import { ErrorText } from "./components/ErrorText";
@@ -23,11 +25,13 @@ import {
   EVENTS,
   checkUpdates,
   copyToClipboard,
+  getAutostart,
   installItems,
   onEvent,
   openDataFolder,
   openUrl,
   rebootNow,
+  setAutostart,
   setBackgroundChecks,
   setTrayTooltip,
   updateTrayMenu,
@@ -47,12 +51,18 @@ import {
   addIgnoredUpdate,
   isUpdateIgnored,
   loadIgnoredUpdates,
+  readAutoAppUpdatesSetting,
   readAutoScanSetting,
   readBackgroundChecksSetting,
+  readBackgroundIntervalHours,
+  readStartMinimizedSetting,
   removeIgnoredUpdate,
   saveIgnoredUpdates,
+  writeAutoAppUpdatesSetting,
   writeAutoScanSetting,
   writeBackgroundChecksSetting,
+  writeBackgroundIntervalHours,
+  writeStartMinimizedSetting,
   type IgnoredUpdate,
 } from "./lib/preferences";
 import { matchesQuery } from "./lib/search";
@@ -94,20 +104,36 @@ export default function App() {
   const [appVersion, setAppVersion] = useState("");
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [ignoredUpdates, setIgnoredUpdates] = useState<IgnoredUpdate[]>(() =>
     loadIgnoredUpdates(),
   );
   const [autoScan, setAutoScan] = useState<boolean>(() => readAutoScanSetting());
+  const [autoAppUpdates, setAutoAppUpdates] = useState<boolean>(() =>
+    readAutoAppUpdatesSetting(),
+  );
   const [backgroundChecks, setBackgroundChecksState] = useState<boolean>(() =>
     readBackgroundChecksSetting(),
+  );
+  const [backgroundIntervalHours, setBackgroundIntervalHours] = useState<number>(() =>
+    readBackgroundIntervalHours(),
+  );
+  const [autostart, setAutostartState] = useState(false);
+  const [startMinimized, setStartMinimized] = useState<boolean>(() =>
+    readStartMinimizedSetting(),
   );
   const [listenersReady, setListenersReady] = useState(false);
   const [copied, setCopied] = useState(false);
   const autoScanStartedRef = useRef(false);
+  const autoAppUpdatesRef = useRef(autoAppUpdates);
   const runScanRef = useRef<() => Promise<void>>(async () => {});
   const backgroundScanRef = useRef(false);
   const logEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    autoAppUpdatesRef.current = autoAppUpdates;
+  }, [autoAppUpdates]);
 
   useEffect(() => {
     void getVersion()
@@ -190,6 +216,9 @@ export default function App() {
       const unlistenBackground = await onEvent(EVENTS.backgroundCheck, () => {
         backgroundScanRef.current = true;
         void runScanRef.current();
+        if (autoAppUpdatesRef.current) {
+          void checkForUpdates(false);
+        }
       });
       const all = [
         unlistenScan,
@@ -217,11 +246,14 @@ export default function App() {
 
   // Non-blocking self-update check a few seconds after startup (failures stay silent).
   useEffect(() => {
+    if (!autoAppUpdates) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       void checkForUpdates(false);
     }, STARTUP_UPDATE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [checkForUpdates]);
+  }, [autoAppUpdates, checkForUpdates]);
 
   useEffect(() => {
     if (logOpen) {
@@ -289,8 +321,14 @@ export default function App() {
   }, [t, i18n.language]);
 
   useEffect(() => {
-    void setBackgroundChecks(backgroundChecks).catch(() => {});
-  }, [backgroundChecks]);
+    void setBackgroundChecks(backgroundChecks, backgroundIntervalHours).catch(() => {});
+  }, [backgroundChecks, backgroundIntervalHours]);
+
+  useEffect(() => {
+    void getAutostart()
+      .then((enabled) => setAutostartState(enabled))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!listenersReady || !autoScan || autoScanStartedRef.current) {
@@ -542,10 +580,40 @@ export default function App() {
     writeAutoScanSetting(enabled);
   }, []);
 
+  const onAutoAppUpdatesChange = useCallback((enabled: boolean) => {
+    setAutoAppUpdates(enabled);
+    writeAutoAppUpdatesSetting(enabled);
+  }, []);
+
   const onBackgroundChecksChange = useCallback((enabled: boolean) => {
     setBackgroundChecksState(enabled);
     writeBackgroundChecksSetting(enabled);
   }, []);
+
+  const onBackgroundIntervalChange = useCallback((hours: number) => {
+    setBackgroundIntervalHours(hours);
+    writeBackgroundIntervalHours(hours);
+  }, []);
+
+  const onAutostartChange = useCallback(
+    (enabled: boolean) => {
+      void setAutostart(enabled, startMinimized)
+        .then(() => setAutostartState(enabled))
+        .catch((error) => setJobError(asAppError(error)));
+    },
+    [startMinimized],
+  );
+
+  const onStartMinimizedChange = useCallback(
+    (enabled: boolean) => {
+      setStartMinimized(enabled);
+      writeStartMinimizedSetting(enabled);
+      if (autostart) {
+        void setAutostart(true, enabled).catch((error) => setJobError(asAppError(error)));
+      }
+    },
+    [autostart],
+  );
 
   const onOpenLogsFolder = useCallback(() => {
     void openDataFolder("logs").catch((error) => setJobError(asAppError(error)));
@@ -594,6 +662,28 @@ export default function App() {
   const onCloseSettings = useCallback(() => setSettingsOpen(false), []);
 
   const update = updater.state;
+  const notifiedUpdateRef = useRef<string | null>(null);
+
+  // Notify about a new Drivyn version when the window is hidden in the tray (startup and
+  // background checks run without showing the window).
+  useEffect(() => {
+    const version = update.version;
+    if (update.status !== "available" || !version || notifiedUpdateRef.current === version) {
+      return;
+    }
+    notifiedUpdateRef.current = version;
+    void (async () => {
+      try {
+        if (await getCurrentWindow().isVisible()) {
+          return;
+        }
+      } catch {
+        // If visibility cannot be checked, notify anyway.
+      }
+      void notify(t("app.name"), t("notifications.updaterAvailable", { version }));
+    })();
+  }, [update.status, update.version, t]);
+
   const showUpdateBanner =
     update.status === "available" ||
     update.status === "downloading" ||
@@ -1061,6 +1151,9 @@ export default function App() {
           >
             {t("footer.privacy")}
           </button>
+          <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
+            {t("footer.about")}
+          </button>
         </div>
         <div className="footer-right">
           <button
@@ -1079,18 +1172,32 @@ export default function App() {
         theme={themeSetting}
         language={languageSetting}
         autoScan={autoScan}
+        autoAppUpdates={autoAppUpdates}
         backgroundChecks={backgroundChecks}
+        backgroundIntervalHours={backgroundIntervalHours}
+        autostart={autostart}
+        startMinimized={startMinimized}
         ignoredUpdates={ignoredUpdates}
         onThemeChange={onTheme}
         onLanguageChange={onLanguage}
         onAutoScanChange={onAutoScanChange}
+        onAutoAppUpdatesChange={onAutoAppUpdatesChange}
         onBackgroundChecksChange={onBackgroundChecksChange}
+        onBackgroundIntervalChange={onBackgroundIntervalChange}
+        onAutostartChange={onAutostartChange}
+        onStartMinimizedChange={onStartMinimizedChange}
         onRestoreIgnored={onRestoreIgnored}
         onClearIgnored={onClearIgnored}
         onClose={onCloseSettings}
       />
       <BackupsDialog open={backupsOpen} busy={busy} onClose={() => setBackupsOpen(false)} />
       <HistoryDialog open={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <AboutDialog
+        open={aboutOpen}
+        appVersion={appVersion}
+        onClose={() => setAboutOpen(false)}
+        onOpen={onOpen}
+      />
       {notesOpen && update.notes ? (
         <Modal
           titleId="update-notes-title"

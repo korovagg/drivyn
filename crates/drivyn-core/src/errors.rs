@@ -51,6 +51,7 @@ pub enum ErrorCode {
     RebootFailed,
     ElevationCancelled,
     HelperUnavailable,
+    AutostartFailed,
     IoFailed,
 }
 

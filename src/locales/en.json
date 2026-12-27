@@ -128,8 +128,20 @@
   "footer": {
     "license": "MIT License",
     "privacy": "Privacy",
+    "about": "About",
     "checkAppUpdates": "Check for app updates",
     "version": "v{{version}}"
+  },
+  "about": {
+    "title": "About Drivyn",
+    "description": "A lightweight driver and software updater for Windows.",
+    "developer": "Developer",
+    "website": "Website",
+    "repository": "GitHub repository",
+    "license": "License",
+    "issues": "Support",
+    "reportIssue": "Report an issue",
+    "madeWith": "Built with Rust, Tauri and React. No telemetry."
   },
   "settings": {
     "open": "Settings",
@@ -142,7 +154,16 @@
     "language": "Language",
     "languageAuto": "Auto (system language)",
     "autoScan": "Check for updates when Drivyn starts",
+    "autoAppUpdates": "Check for Drivyn updates automatically",
     "backgroundChecks": "Check for updates in the background",
+    "backgroundInterval": "Check interval",
+    "backgroundInterval1": "Every hour",
+    "backgroundInterval3": "Every 3 hours",
+    "backgroundInterval6": "Every 6 hours",
+    "backgroundInterval12": "Every 12 hours",
+    "backgroundInterval24": "Every 24 hours",
+    "autostart": "Start Drivyn when I sign in to Windows",
+    "startMinimized": "Start minimized to the tray",
     "ignoredTitle": "Ignored updates",
     "ignoredEmpty": "No ignored updates.",
     "showAgain": "Show again",
@@ -177,7 +198,8 @@
     "tooltipUpToDate": "Drivyn — up to date"
   },
   "notifications": {
-    "updatesFound": "Updates available: {{count}}"
+    "updatesFound": "Updates available: {{count}}",
+    "updaterAvailable": "Drivyn {{version}} is available"
   },
   "errors": {
     "details": "Details",
@@ -221,6 +243,7 @@
     "reboot_failed": "Could not restart the PC.",
     "elevation_cancelled": "Administrator approval is required to continue.",
     "helper_unavailable": "The privileged helper could not be started.",
+    "autostart_failed": "Could not change the Windows startup setting.",
     "io_failed": "A file operation failed."
   }
 }

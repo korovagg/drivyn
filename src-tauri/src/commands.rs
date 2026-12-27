@@ -392,10 +392,31 @@ pub fn set_tray_tooltip(app: AppHandle, text: String) -> Result<(), AppError> {
     Ok(())
 }
 
-/// Enables or disables periodic background checks (called from the frontend setting).
+/// Applies the background check setting and timer interval (hours) from the frontend.
 #[tauri::command]
-pub fn set_background_checks(state: State<'_, BackgroundChecks>, enabled: bool) {
-    state.0.store(enabled, Ordering::SeqCst);
+pub fn set_background_checks(
+    state: State<'_, BackgroundChecks>,
+    enabled: bool,
+    interval_hours: u32,
+) {
+    state.enabled.store(enabled, Ordering::SeqCst);
+    state.interval_secs.store(
+        u64::from(interval_hours.clamp(1, 168)) * 3600,
+        Ordering::SeqCst,
+    );
+    state.notify.notify_one();
+}
+
+/// Whether Drivyn is registered to start at Windows sign-in for this user.
+#[tauri::command]
+pub fn get_autostart() -> bool {
+    crate::autostart::is_enabled()
+}
+
+/// Adds/updates or removes the current user's Run entry (`--minimized` when minimized is true).
+#[tauri::command]
+pub fn set_autostart(enabled: bool, minimized: bool) -> Result<(), AppError> {
+    crate::autostart::set_enabled(enabled, minimized)
 }
 
 /// Opens an https link from the allowlist in the default browser.
