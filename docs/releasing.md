@@ -64,7 +64,7 @@ so keeping it in sync matters.
 8. Update the winget manifest: publishing the release triggers the `Winget` workflow when the
    `WINGET_TOKEN` secret is set; otherwise update it manually (see [winget.md](winget.md)).
 9. Verify the self-update path when a previous version is installed: the older app should offer the
-   new version on startup (or via “Check for app updates”), verify the signature, install and relaunch.
+   new version on startup (or via "Check for Drivyn updates"), verify the signature, install and relaunch.
 
 ## Rollback
 

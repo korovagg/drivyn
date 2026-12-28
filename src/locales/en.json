@@ -136,7 +136,7 @@
   },
   "footer": {
     "about": "About",
-    "checkAppUpdates": "Check for app updates",
+    "checkAppUpdates": "Check for Drivyn updates",
     "version": "v{{version}}"
   },
   "about": {

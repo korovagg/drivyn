@@ -2,6 +2,12 @@
 
 All notable changes to Drivyn are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The footer link now explicitly says “Check for Drivyn updates” / “Проверить обновления Drivyn”.
+
 ## [0.5.0] - 2026-12-28
 
 ### Fixed

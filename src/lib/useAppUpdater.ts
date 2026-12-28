@@ -20,7 +20,7 @@ export interface AppUpdateState {
   version?: string;
   notes?: string;
   percent?: number | null;
-  /** True when the user pressed "Check for app updates" (errors and "up to date" are shown). */
+  /** True when the user pressed "Check for Drivyn updates" (errors and "up to date" are shown). */
   manual?: boolean;
 }
 
