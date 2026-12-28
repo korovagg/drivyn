@@ -163,7 +163,7 @@ async fn run_item(
 ) -> Result<ItemOutcome, ItemFailure> {
     let id = cached.item.id.clone();
     match &cached.action {
-        ItemAction::Winget { package_id } => {
+        ItemAction::Winget { package_id, .. } => {
             let events_lines = events.clone();
             let on_line = move |line: String| {
                 log(events_lines.as_ref(), &format!("[winget] {line}"));
@@ -740,6 +740,7 @@ mod tests {
             },
             action: ItemAction::Winget {
                 package_id: id.to_string(),
+                user_scope: false,
             },
         }
     }

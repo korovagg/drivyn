@@ -11,6 +11,68 @@ use parse::{WingetInstalledRow, WingetRow};
 
 pub const ID_PREFIX: &str = "winget:";
 
+/// Index of packages installed in the current user scope (per-user registry entries). Winget
+/// refuses to upgrade such packages from an elevated process, so Drivyn runs those upgrades in
+/// the non-elevated UI process.
+#[derive(Debug, Default)]
+pub struct InstalledScopes {
+    user_keys: Vec<String>,
+    user_names: Vec<String>,
+}
+
+impl InstalledScopes {
+    pub fn load() -> Self {
+        load_installed_scopes()
+    }
+
+    pub fn is_user_scope(&self, package_id: &str, name: &str) -> bool {
+        let id = package_id.trim().to_ascii_lowercase();
+        if !id.is_empty()
+            && self
+                .user_keys
+                .iter()
+                .any(|key| key == &id || key.starts_with(&format!("{id}_")))
+        {
+            return true;
+        }
+        let name = normalize_display_name(name);
+        !name.is_empty() && self.user_names.contains(&name)
+    }
+}
+
+#[cfg(windows)]
+fn load_installed_scopes() -> InstalledScopes {
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+    use winreg::RegKey;
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let mut scopes = InstalledScopes::default();
+    for path in [
+        r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+    ] {
+        let Ok(root) = hkcu.open_subkey_with_flags(path, KEY_READ) else {
+            continue;
+        };
+        for key in root.enum_keys().flatten() {
+            scopes.user_keys.push(key.to_lowercase());
+            if let Ok(entry) = root.open_subkey(&key) {
+                let display: String = entry.get_value("DisplayName").unwrap_or_default();
+                let name = normalize_display_name(&display);
+                if !name.is_empty() {
+                    scopes.user_names.push(name);
+                }
+            }
+        }
+    }
+    scopes
+}
+
+#[cfg(not(windows))]
+fn load_installed_scopes() -> InstalledScopes {
+    InstalledScopes::default()
+}
+
 /// Result of a winget scan: packages with an available upgrade and packages that are current.
 #[derive(Debug, Default)]
 pub struct WingetScan {
@@ -304,6 +366,27 @@ mod tests {
         assert_eq!(up_to_date[0].kind, ItemKind::Software);
         assert_eq!(up_to_date[0].source, Source::Winget);
         assert_eq!(up_to_date[1].installed_version, None);
+    }
+
+    #[test]
+    #[ignore = "reads the host registry"]
+    fn live_user_scope_index_detects_per_user_packages() {
+        let scopes = InstalledScopes::load();
+        assert!(scopes.is_user_scope("Gyan.FFmpeg", "FFmpeg"));
+        assert!(scopes.is_user_scope("BurntSushi.ripgrep.MSVC", "RipGrep MSVC"));
+        assert!(!scopes.is_user_scope("Some.Nonexistent.Package", "Nonexistent App"));
+    }
+
+    #[test]
+    fn detects_user_scope_packages_by_registry_key_or_name() {
+        let scopes = InstalledScopes {
+            user_keys: vec!["burntsushi.ripgrep.msvc_microsoft.winget.source_8wekyb3d8bbwe".into()],
+            user_names: vec![normalize_display_name("FFmpeg")],
+        };
+        assert!(scopes.is_user_scope("BurntSushi.ripgrep.MSVC", "RipGrep MSVC"));
+        assert!(scopes.is_user_scope("Gyan.FFmpeg", "FFmpeg"));
+        assert!(!scopes.is_user_scope("Mozilla.Firefox", "Mozilla Firefox"));
+        assert!(!scopes.is_user_scope("BurntSushi.ripgrep", "RipGrep"));
     }
 
     #[test]

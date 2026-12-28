@@ -87,6 +87,7 @@ mod tests {
             },
             action: ItemAction::Winget {
                 package_id: id.into(),
+                user_scope: false,
             },
         }
     }

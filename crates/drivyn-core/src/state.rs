@@ -22,6 +22,10 @@ pub enum ItemAction {
     },
     Winget {
         package_id: String,
+        /// True when the package is installed for the current user (HKCU); winget refuses to
+        /// upgrade such packages from an elevated process, so they run in the UI process.
+        #[serde(default)]
+        user_scope: bool,
     },
     Vendor {
         download_url: String,
@@ -145,6 +149,7 @@ mod tests {
             },
             action: ItemAction::Winget {
                 package_id: "Vendor.Sample".into(),
+                user_scope: false,
             },
         }
     }

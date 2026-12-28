@@ -4,6 +4,14 @@ All notable changes to Drivyn are documented in this file. The format follows [K
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-28
+
+### Fixed
+
+- Parsing of `winget list` no longer drops rows in compact tables (when a column is separated by a single space), so available updates are detected and the full "Up to date" list is shown.
+- Per-user winget packages (installed in the current user scope) are now updated in the non-elevated UI process instead of the elevated helper, where winget rejects them; unrecognized per-user failures are retried without elevation automatically.
+- The installer makes `history.json` writable by the non-elevated UI so per-user updates are recorded, and winget installer failures show the installer exit code and mention other apps holding the files.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

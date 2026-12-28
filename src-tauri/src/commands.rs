@@ -1,5 +1,6 @@
 //! Tauri commands: thin adapters over `drivyn-core` plus the scan orchestrator.
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -11,7 +12,8 @@ use crate::elevated;
 use crate::errors::{AppError, ErrorCode};
 use crate::hardware::{self, Hardware};
 use crate::history;
-use crate::job::JobEvents;
+use crate::http::Http;
+use crate::job::{self, JobEvents};
 use crate::model::*;
 use crate::paths;
 use crate::state::{AppState, CachedItem, ItemAction};
@@ -183,15 +185,20 @@ pub async fn check_updates(
             Ok(winget_scan) => {
                 let count = winget_scan.items.len();
                 let current_count = winget_scan.up_to_date.len();
+                let scopes = winget::InstalledScopes::load();
                 for item in winget_scan.items {
                     let Some(package_id) =
                         winget::package_id_from_item_id(&item.id).map(str::to_string)
                     else {
                         continue;
                     };
+                    let user_scope = scopes.is_user_scope(&package_id, &item.name);
                     cached.push(CachedItem {
                         item,
-                        action: ItemAction::Winget { package_id },
+                        action: ItemAction::Winget {
+                            package_id,
+                            user_scope,
+                        },
                     });
                 }
                 up_to_date.extend(winget_scan.up_to_date);
@@ -259,8 +266,31 @@ impl JobEvents for TauriJobEvents {
     }
 }
 
-/// Installs the selected items sequentially in the elevated helper. Only items from the last scan
-/// can be installed; the job slot is held in this process for the whole run.
+fn is_user_scope_winget(item: &CachedItem) -> bool {
+    matches!(
+        &item.action,
+        ItemAction::Winget {
+            user_scope: true,
+            ..
+        }
+    )
+}
+
+/// Runs per-user winget upgrades in this (non-elevated) process. Winget refuses to upgrade
+/// user-scope packages from an elevated context.
+async fn run_user_scope_job(
+    items: Vec<CachedItem>,
+    ids: Vec<String>,
+    events: Arc<dyn JobEvents>,
+) -> Result<InstallSummary, AppError> {
+    let state = AppState::new(Http::new()?);
+    state.replace_cache(items);
+    job::install_items(&state, ids, &job::RealRuntime, events).await
+}
+
+/// Installs the selected items sequentially. Only items from the last scan can be installed; the
+/// job slot is held in this process for the whole run. User-scope winget packages are updated in
+/// this non-elevated process; everything else runs in the elevated helper.
 #[tauri::command]
 pub async fn install_items(
     app: AppHandle,
@@ -271,9 +301,79 @@ pub async fn install_items(
         return Err(AppError::new(ErrorCode::InvalidRequest));
     }
     let _job_guard = state.begin_job()?;
-    let items: Vec<CachedItem> = state.resolve(&ids).into_iter().flatten().collect();
+    let resolved = state.resolve(&ids);
+    let cached_by_id: HashMap<String, CachedItem> = ids
+        .iter()
+        .zip(resolved.iter())
+        .filter_map(|(id, cached)| cached.as_ref().map(|item| (id.clone(), item.clone())))
+        .collect();
+    let mut elevated_items = Vec::new();
+    let mut elevated_ids = Vec::new();
+    let mut local_items = Vec::new();
+    let mut local_ids = Vec::new();
+    for (id, cached) in ids.iter().zip(resolved) {
+        match cached {
+            Some(item) if is_user_scope_winget(&item) => {
+                local_ids.push(id.clone());
+                local_items.push(item);
+            }
+            Some(item) => {
+                elevated_ids.push(id.clone());
+                elevated_items.push(item);
+            }
+            None => elevated_ids.push(id.clone()),
+        }
+    }
+
     let events: Arc<dyn JobEvents> = Arc::new(TauriJobEvents { app });
-    elevated::install_items(items, ids, events).await
+    let mut results: HashMap<String, ItemResult> = HashMap::new();
+    let mut reboot_required = false;
+    let mut safety = None;
+
+    if !elevated_ids.is_empty() {
+        let summary = elevated::install_items(elevated_items, elevated_ids, events.clone()).await?;
+        reboot_required = summary.reboot_required;
+        safety = summary.safety;
+        for result in summary.results {
+            // Fallback for a per-user package that was not recognized during the scan: retry it
+            // in the non-elevated process instead of reporting a failure.
+            let needs_local_retry = result.status == ItemStatus::Failed
+                && result
+                    .error
+                    .as_ref()
+                    .is_some_and(|error| error.code == ErrorCode::WingetUserScope);
+            if needs_local_retry {
+                if let Some(cached) = cached_by_id.get(&result.id) {
+                    if matches!(cached.action, ItemAction::Winget { .. })
+                        && !local_ids.contains(&result.id)
+                    {
+                        local_ids.push(result.id.clone());
+                        local_items.push(cached.clone());
+                        continue;
+                    }
+                }
+            }
+            results.insert(result.id.clone(), result);
+        }
+    }
+
+    if !local_items.is_empty() {
+        let summary = run_user_scope_job(local_items, local_ids, events).await?;
+        reboot_required = reboot_required || summary.reboot_required;
+        if safety.is_none() {
+            safety = summary.safety;
+        }
+        for result in summary.results {
+            results.insert(result.id.clone(), result);
+        }
+    }
+
+    let ordered = ids.iter().filter_map(|id| results.remove(id)).collect();
+    Ok(InstallSummary {
+        results: ordered,
+        reboot_required,
+        safety,
+    })
 }
 
 /// Lists driver backup snapshots, newest first.

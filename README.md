@@ -19,7 +19,7 @@
 
 - **Small native app** — Rust + Tauri 2, uses the WebView2 runtime that ships with Windows.
 - **Drivers** — Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
-- **Programs** — everything `winget` can upgrade.
+- **Programs** — everything `winget` can upgrade, including per-user packages (updated without elevation).
 - **Clear lists** — collapsible “Updates” and “Up to date” sections, search, sortable columns, and the update date for current drivers and programs.
 - **Background checks** — checks on startup (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates. Closing the window keeps Drivyn in the notification area; background checks notify you when updates are found.
 - **Autostart** — start with Windows, optionally minimized to the tray.

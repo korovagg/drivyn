@@ -82,6 +82,35 @@ pub fn split_cells(line: &str) -> Vec<String> {
         .collect()
 }
 
+/// Column start positions from the table header. Winget pads columns to their widest value, so
+/// two adjacent labels can be separated by a single space (for example `Available Source` when
+/// the widest available version is only as long as the label). Header labels are whitespace
+/// tokens; if a localized label contains spaces, fall back to splitting on runs of two spaces.
+fn header_column_starts(header: &str) -> Vec<usize> {
+    let mut tokens = Vec::new();
+    let mut in_token = false;
+    for (index, ch) in header.chars().enumerate() {
+        if ch.is_whitespace() {
+            in_token = false;
+        } else if !in_token {
+            tokens.push(index);
+            in_token = true;
+        }
+    }
+    if (4..=5).contains(&tokens.len()) {
+        return tokens;
+    }
+    let cells: Vec<usize> = split_cells_with_positions(header)
+        .into_iter()
+        .map(|(start, _)| start)
+        .collect();
+    if cells.len() >= 4 {
+        cells
+    } else {
+        Vec::new()
+    }
+}
+
 fn has_digit(text: &str) -> bool {
     text.chars().any(|c| c.is_ascii_digit())
 }
@@ -230,18 +259,8 @@ pub fn parse_upgrade_rows(text: &str) -> Option<Vec<WingetRow>> {
         .rev()
         .map(|index| lines[index])
         .find(|line| !line.trim().is_empty())
-        .map(|header| {
-            split_cells_with_positions(header)
-                .into_iter()
-                .map(|(start, _)| start)
-                .collect()
-        })
+        .map(header_column_starts)
         .unwrap_or_default();
-    let header_starts = if header_starts.len() >= 4 {
-        header_starts
-    } else {
-        Vec::new()
-    };
 
     let mut rows = Vec::new();
     for line in &lines[separator + 1..] {
@@ -257,9 +276,8 @@ pub fn parse_upgrade_rows(text: &str) -> Option<Vec<WingetRow>> {
             row_from_positions(line, &header_starts)
         }
         .or_else(|| row_from_cells(&split_cells(line)));
-        match row {
-            Some(row) => rows.push(row),
-            None => break,
+        if let Some(row) = row {
+            rows.push(row);
         }
     }
     Some(rows)
@@ -284,22 +302,12 @@ fn non_empty(value: String) -> Option<String> {
 
 /// Character positions of the header cells (the closest non-empty line above the separator).
 fn header_positions(lines: &[&str], separator: usize) -> Vec<usize> {
-    let starts: Vec<usize> = (0..separator)
+    (0..separator)
         .rev()
         .map(|index| lines[index])
         .find(|line| !line.trim().is_empty())
-        .map(|header| {
-            split_cells_with_positions(header)
-                .into_iter()
-                .map(|(start, _)| start)
-                .collect()
-        })
-        .unwrap_or_default();
-    if starts.len() >= 4 {
-        starts
-    } else {
-        Vec::new()
-    }
+        .map(header_column_starts)
+        .unwrap_or_default()
 }
 
 /// Parses an installed-packages row by header positions. Layout: `Name  Id  Version  [Available]
@@ -404,9 +412,8 @@ pub fn parse_installed_rows(text: &str) -> Option<Vec<WingetInstalledRow>> {
             installed_row_from_positions(line, &starts)
         }
         .or_else(|| installed_row_from_cells(&split_cells(line)));
-        match row {
-            Some(row) => rows.push(row),
-            None => break,
+        if let Some(row) = row {
+            rows.push(row);
         }
     }
     Some(rows)
@@ -657,6 +664,36 @@ mod tests {
         let text = render_table(&["Name", "Id", "Version", "Available", "Source"], &[])
             + "30 upgrades available.\n";
         assert_eq!(parse_upgrade_rows(&text), Some(vec![]));
+    }
+
+    #[test]
+    fn parses_compact_table_with_single_space_between_header_columns() {
+        let header = "Name                Id                          Version Available Source\n";
+        let separator =
+            "------------------------------------------------------------------------\n";
+        let rows_text = concat!(
+            "Epic Games Launcher EpicGames.EpicGamesLauncher 0.139.0 1.3.210.0 winget\n",
+            "FFmpeg              Gyan.FFmpeg                 9.0.1   9.1       winget\n",
+            "OBS Studio          OBSProject.OBSStudio        33.0.1  33.0.3    winget\n",
+            "RipGrep MSVC        BurntSushi.ripgrep.MSVC     15.2.0  16.0.0    winget\n",
+        );
+        let text = format!("{header}{separator}{rows_text}");
+
+        let upgrades = parse_upgrade_rows(&text).expect("upgrade table");
+        assert_eq!(upgrades.len(), 4);
+        assert_eq!(upgrades[0].name, "Epic Games Launcher");
+        assert_eq!(upgrades[0].id, "EpicGames.EpicGamesLauncher");
+        assert_eq!(upgrades[0].installed_version.as_deref(), Some("0.139.0"));
+        assert_eq!(upgrades[0].available_version, "1.3.210.0");
+        assert_eq!(upgrades[0].source.as_deref(), Some("winget"));
+        assert_eq!(upgrades[3].id, "BurntSushi.ripgrep.MSVC");
+        assert_eq!(upgrades[3].available_version, "16.0.0");
+
+        let installed = parse_installed_rows(&text).expect("installed table");
+        assert_eq!(installed.len(), 4);
+        assert_eq!(installed[0].source.as_deref(), Some("winget"));
+        assert_eq!(installed[1].id, "Gyan.FFmpeg");
+        assert_eq!(installed[1].installed_version.as_deref(), Some("9.0.1"));
     }
 
     #[test]

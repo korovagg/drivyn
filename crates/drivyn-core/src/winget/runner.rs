@@ -37,6 +37,8 @@ pub const ERR_INSTALL_REBOOT_INITIATED: u32 = 0x8A15_010B;
 pub const ERR_MSI_INSTALL_FAILED: u32 = 0x8A15_0049;
 pub const ERR_INSTALL_BLOCKED_BY_POLICY: u32 = 0x8A15_010F;
 pub const ERR_INSTALL_PACKAGE_IN_USE_BY_APPLICATION: u32 = 0x8A15_0111;
+/// Winget refuses to upgrade a per-user package from an elevated (administrator) process.
+pub const ERR_INSTALL_USER_SCOPE_ELEVATED: u32 = 0x8A15_007D;
 pub const ERR_INSTALL_CUSTOM_ERROR: u32 = 0x8A15_0115;
 
 /// Formats a winget exit code as the HRESULT hex string shown to the user (`0x8A150101`).
@@ -60,6 +62,7 @@ pub fn failure_code_for_exit(code: i32) -> ErrorCode {
         ERR_INSTALL_DISK_FULL => ErrorCode::WingetDiskFull,
         ERR_INSTALL_NO_NETWORK => ErrorCode::WingetNoNetwork,
         ERR_BLOCKED_BY_POLICY | ERR_INSTALL_BLOCKED_BY_POLICY => ErrorCode::WingetBlockedByPolicy,
+        ERR_INSTALL_USER_SCOPE_ELEVATED => ErrorCode::WingetUserScope,
         ERR_INSTALL_REBOOT_REQUIRED_FOR_INSTALL => ErrorCode::WingetRebootBeforeInstall,
         _ => ErrorCode::WingetInstallFailed,
     }
@@ -292,20 +295,36 @@ async fn pump_lines<R: AsyncRead + Unpin>(
     }
 }
 
-/// Builds the structured error for a failed `winget upgrade`. The localized messages for
-/// [`ErrorCode::WingetInstallFailed`] interpolate `{{code}}`, so `params.code` is always present:
-/// the HRESULT in hex when the process reported an exit code, or `"unknown"` otherwise.
+/// Installer exit code reported by winget in its output, e.g. `Installer failed with exit code: 6`.
+fn installer_exit_code(detail_tail: &str) -> Option<String> {
+    detail_tail.lines().find_map(|line| {
+        line.trim()
+            .strip_prefix("Installer failed with exit code:")
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// Builds the structured error for a failed `winget upgrade`. The localized messages interpolate
+/// `{{code}}`: for installer failures this is the installer exit code when winget printed it,
+/// otherwise the winget HRESULT in hex (or `"unknown"` when there is no exit code).
 pub fn winget_failure_error(code: Option<i32>, detail_tail: &str) -> AppError {
     let (error_code, hex) = match code {
         Some(code) => (failure_code_for_exit(code), format_winget_code(code)),
         None => (ErrorCode::WingetInstallFailed, "unknown".to_string()),
+    };
+    let code_param = if error_code == ErrorCode::WingetInstallerFailed {
+        installer_exit_code(detail_tail).unwrap_or_else(|| hex.clone())
+    } else {
+        hex.clone()
     };
     let detail = if detail_tail.is_empty() {
         format!("winget exited with {hex}")
     } else {
         format!("winget exited with {hex}: {detail_tail}")
     };
-    AppError::with_detail(error_code, detail).param("code", hex)
+    AppError::with_detail(error_code, detail).param("code", code_param)
 }
 
 /// Runs `winget upgrade --id <package_id>` unattended. Output lines are streamed to `on_line`
@@ -480,6 +499,10 @@ mod tests {
             failure_code_for_exit(-1978335231),
             ErrorCode::WingetInstallFailed
         );
+        assert_eq!(
+            failure_code_for_exit(-1978335107), // 0x8A15007D
+            ErrorCode::WingetUserScope
+        );
         assert_eq!(failure_code_for_exit(5), ErrorCode::WingetInstallFailed);
         assert_eq!(format_winget_code(-1978334975), "0x8A150101");
         assert_eq!(format_winget_code(5), "0x00000005");
@@ -519,10 +542,7 @@ mod tests {
              Installer log is available at: C:\\Logs\\CrystalDiskInfo.log",
         );
         assert_eq!(installer.code, ErrorCode::WingetInstallerFailed);
-        assert_eq!(
-            installer.params.get("code").map(String::as_str),
-            Some("0x8A150006")
-        );
+        assert_eq!(installer.params.get("code").map(String::as_str), Some("1"));
         assert!(installer
             .detail
             .as_deref()
