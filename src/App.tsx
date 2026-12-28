@@ -797,6 +797,21 @@ export default function App() {
             onClick={() => void runScan()}
             disabled={busy}
           >
+            <svg
+              className={scanning ? "btn-icon-spin" : undefined}
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <path d="M21 3v6h-6" />
+            </svg>
             {scanning ? t("actions.checking") : t("actions.check")}
           </button>
         </div>
@@ -1011,6 +1026,21 @@ export default function App() {
           </button>
         </nav>
         <div className="search" role="search">
+          <svg
+            className="search-icon"
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
           <input
             type="search"
             className="search-input"
@@ -1116,7 +1146,26 @@ export default function App() {
           onClick={() => void runInstall()}
           disabled={selectedIds.length === 0 || busy}
         >
-          {jobRunning ? t("actions.installing") : t("actions.install")}
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 3v12" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M4 21h16" />
+          </svg>
+          {jobRunning
+            ? t("actions.installing")
+            : selectedIds.length > 0
+              ? t("actions.installCount", { count: selectedIds.length })
+              : t("actions.install")}
         </button>
       </div>
 

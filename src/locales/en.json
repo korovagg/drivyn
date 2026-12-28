@@ -8,6 +8,7 @@
     "check": "Check for updates",
     "checking": "Checking…",
     "install": "Install selected",
+    "installCount": "Install selected ({{count}})",
     "installing": "Installing…",
     "restartNow": "Restart now",
     "installAndRestart": "Install and restart",

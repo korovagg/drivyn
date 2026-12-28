@@ -53,10 +53,24 @@ function StatusCell({
         ) : null}
         <button
           type="button"
-          className="link-btn status-retry"
+          className="btn btn-secondary btn-sm status-retry"
           disabled={busy}
           onClick={() => onRetry(id)}
         >
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
           {t("actions.retry")}
         </button>
       </div>

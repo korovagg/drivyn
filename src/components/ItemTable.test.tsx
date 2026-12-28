@@ -160,6 +160,35 @@ describe("ItemTable", () => {
     expect(screen.getByText("Alpha Program")).toBeInTheDocument();
   });
 
+  it("renders a proper Retry button for failed items", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+    render(
+      <ItemTable
+        items={updateItems}
+        upToDate={[]}
+        selected={new Set()}
+        rowStates={{
+          "winget:Zeta": {
+            result: "failed",
+            error: { code: "winget_installer_failed", params: { code: "6" } },
+          },
+        }}
+        busy={false}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onOpenDetails={vi.fn()}
+        onIgnore={vi.fn()}
+        onRetry={onRetry}
+      />,
+    );
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry).toHaveClass("btn", "btn-secondary", "btn-sm");
+    expect(screen.getByText(/installer failed \(code 6\)/)).toBeInTheDocument();
+    await user.click(retry);
+    expect(onRetry).toHaveBeenCalledWith("winget:Zeta");
+  });
+
   it("shows queued status for items waiting in the install queue", () => {
     renderTable({
       "winget:Zeta": { phase: "preparing" },

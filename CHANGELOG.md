@@ -12,6 +12,10 @@ All notable changes to Drivyn are documented in this file. The format follows [K
 - Per-user winget packages (installed in the current user scope) are now updated in the non-elevated UI process instead of the elevated helper, where winget rejects them; unrecognized per-user failures are retried without elevation automatically.
 - The installer makes `history.json` writable by the non-elevated UI so per-user updates are recorded, and winget installer failures show the installer exit code and mention other apps holding the files.
 
+### Changed
+
+- Polished the main window: failed rows show a proper Retry button in an error card, search and action buttons have icons, the selected count and active tab are highlighted, banners have colored accent borders, and table rows, statuses and spacing are easier to scan.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
