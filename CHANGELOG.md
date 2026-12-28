@@ -2,11 +2,12 @@
 
 All notable changes to Drivyn are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-28
 
 ### Changed
 
 - The footer link now explicitly says “Check for Drivyn updates” / “Проверить обновления Drivyn”.
+- Drivyn now destroys the WebView2 window when closed to the tray and recreates it on demand, so only the lightweight native process stays in the background; background scans, app update checks, tray tooltip and notifications run in Rust, and the last scan result is cached so the reopened window shows results immediately.
 
 ## [0.5.0] - 2026-12-28
 

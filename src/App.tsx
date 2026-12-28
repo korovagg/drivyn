@@ -28,15 +28,16 @@ import {
   checkUpdates,
   copyToClipboard,
   getAutostart,
+  getLastScan,
   installItems,
   onEvent,
   openDataFolder,
   openUrl,
   rebootNow,
   setAutostart,
-  setBackgroundChecks,
-  setTrayTooltip,
-  updateTrayMenu,
+  setUpdateCount,
+  syncBackgroundPrefs,
+  takePendingCheck,
   type AppError,
   type ItemResult,
   type JobProgress,
@@ -82,6 +83,7 @@ export default function App() {
   const { t, i18n } = useTranslation();
   const updater = useAppUpdater();
   const { checkForUpdates } = updater;
+  const resolvedLanguage = i18n.resolvedLanguage ?? i18n.language ?? "en";
 
   const [tab, setTab] = useState<Tab>("drivers");
   const [languageSetting, setLanguageSetting] = useState<LanguageSetting>(() =>
@@ -202,6 +204,31 @@ export default function App() {
     void getVersion()
       .then((version) => setAppVersion(version))
       .catch(() => setAppVersion(""));
+  }, []);
+
+  // The window is destroyed while Drivyn sits in the tray; show the last cached scan right away
+  // and let the regular startup scan refresh it in place.
+  useEffect(() => {
+    let cancelled = false;
+    void getLastScan()
+      .then((cached) => {
+        if (cancelled || !cached) {
+          return;
+        }
+        setScan((previous) => previous ?? cached);
+        const active = filterIgnoredUpdates(cached.items, ignoredUpdatesRef.current);
+        const driverCount = active.filter((item) => item.kind === "driver").length;
+        const softwareCount = active.length - driverCount;
+        if (driverCount === 0 && softwareCount > 0) {
+          setTab("software");
+        } else if (softwareCount === 0 && driverCount > 0) {
+          setTab("drivers");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Backend events: scan progress, per-item job progress, results, safety report and log lines.
@@ -375,15 +402,25 @@ export default function App() {
     runScanRef.current = runScan;
   }, [runScan]);
 
+  // Keep the window-less Rust background worker, tray labels and notifications in sync with
+  // settings, ignored updates and the UI language.
   useEffect(() => {
-    void updateTrayMenu({ open: t("tray.open"), check: t("tray.check"), quit: t("tray.quit") }).catch(
-      () => {},
-    );
-  }, [t, i18n.language]);
-
-  useEffect(() => {
-    void setBackgroundChecks(backgroundChecks, backgroundIntervalHours).catch(() => {});
-  }, [backgroundChecks, backgroundIntervalHours]);
+    void syncBackgroundPrefs({
+      language: resolvedLanguage,
+      autoScan,
+      autoAppUpdates,
+      backgroundChecks,
+      backgroundIntervalHours,
+      ignored: ignoredUpdates.map(({ id, version }) => ({ id, version })),
+    }).catch(() => {});
+  }, [
+    resolvedLanguage,
+    autoScan,
+    autoAppUpdates,
+    backgroundChecks,
+    backgroundIntervalHours,
+    ignoredUpdates,
+  ]);
 
   useEffect(() => {
     void getAutostart()
@@ -392,11 +429,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!listenersReady || !autoScan || autoScanStartedRef.current) {
+    if (!listenersReady || autoScanStartedRef.current) {
       return;
     }
     autoScanStartedRef.current = true;
-    void runScan();
+    void (async () => {
+      const forced = await takePendingCheck().catch(() => false);
+      if (forced || autoScan) {
+        void runScan();
+      }
+    })();
   }, [autoScan, listenersReady, runScan]);
 
   const items = useMemo(
@@ -405,16 +447,13 @@ export default function App() {
   );
 
   // Keep the tray tooltip in sync with the visible (not ignored) updates, including when the
-  // user ignores or restores an update without running a new scan.
+  // user ignores or restores an update without running a new scan. Rust localizes the tooltip.
   useEffect(() => {
     if (!scan) {
       return;
     }
-    const count = items.length;
-    void setTrayTooltip(
-      count > 0 ? t("tray.tooltipUpdates", { count }) : t("tray.tooltipUpToDate"),
-    ).catch(() => {});
-  }, [scan, items, t]);
+    void setUpdateCount(items.length).catch(() => {});
+  }, [scan, items]);
 
   const upToDateAll = useMemo(() => scan?.upToDate ?? [], [scan]);
   const drivers = useMemo(() => items.filter((item) => item.kind === "driver"), [items]);

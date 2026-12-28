@@ -125,6 +125,11 @@ impl AppState {
         let cache = lock(&self.cache);
         ids.iter().map(|id| cache.items.get(id).cloned()).collect()
     }
+
+    /// True while a scan or an install job is running.
+    pub fn is_busy(&self) -> bool {
+        self.scanning.load(Ordering::SeqCst) || self.job_running.load(Ordering::SeqCst)
+    }
 }
 
 #[cfg(test)]
@@ -195,5 +200,19 @@ mod tests {
         drop(job);
 
         assert!(state.begin_scan().is_ok());
+    }
+
+    #[test]
+    fn is_busy_covers_scans_and_jobs() {
+        let state = test_state();
+        assert!(!state.is_busy());
+        let scan = state.begin_scan().expect("scan");
+        assert!(state.is_busy());
+        drop(scan);
+        assert!(!state.is_busy());
+        let job = state.begin_job().expect("job");
+        assert!(state.is_busy());
+        drop(job);
+        assert!(!state.is_busy());
     }
 }

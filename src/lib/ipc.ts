@@ -177,20 +177,29 @@ export function copyToClipboard(text: string): Promise<void> {
   return invoke<void>("copy_to_clipboard", { text });
 }
 
-export function updateTrayMenu(labels: {
-  open: string;
-  check: string;
-  quit: string;
-}): Promise<void> {
-  return invoke<void>("update_tray_menu", labels);
+export interface BackgroundPrefsPayload {
+  language: string;
+  autoScan: boolean;
+  autoAppUpdates: boolean;
+  backgroundChecks: boolean;
+  backgroundIntervalHours: number;
+  ignored: Array<{ id: string; version: string }>;
 }
 
-export function setTrayTooltip(text: string): Promise<void> {
-  return invoke<void>("set_tray_tooltip", { text });
+export function syncBackgroundPrefs(prefs: BackgroundPrefsPayload): Promise<void> {
+  return invoke<void>("sync_background_prefs", { prefs });
 }
 
-export function setBackgroundChecks(enabled: boolean, intervalHours: number): Promise<void> {
-  return invoke<void>("set_background_checks", { enabled, intervalHours });
+export function setUpdateCount(count: number): Promise<void> {
+  return invoke<void>("set_update_count", { count });
+}
+
+export function takePendingCheck(): Promise<boolean> {
+  return invoke<boolean>("take_pending_check");
+}
+
+export function getLastScan(): Promise<ScanResult | null> {
+  return invoke<ScanResult | null>("get_last_scan");
 }
 
 export function getAutostart(): Promise<boolean> {

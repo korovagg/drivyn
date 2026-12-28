@@ -15,6 +15,12 @@
     FileClose $0
 DrivynHistoryExistsInstall:
   nsExec::ExecToLog 'icacls "$INSTDIR\history.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\background.json" DrivynBackgroundExistsInstall
+    FileOpen $0 "$INSTDIR\background.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+DrivynBackgroundExistsInstall:
+  nsExec::ExecToLog 'icacls "$INSTDIR\background.json" /grant *S-1-5-32-545:M /C'
 !macroend
 
 !macro NSIS_HOOK_PREUPGRADE
@@ -29,6 +35,12 @@ DrivynHistoryExistsInstall:
     FileClose $0
 DrivynHistoryExistsUpgrade:
   nsExec::ExecToLog 'icacls "$INSTDIR\history.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\background.json" DrivynBackgroundExistsUpgrade
+    FileOpen $0 "$INSTDIR\background.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+DrivynBackgroundExistsUpgrade:
+  nsExec::ExecToLog 'icacls "$INSTDIR\background.json" /grant *S-1-5-32-545:M /C'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

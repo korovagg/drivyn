@@ -1,11 +1,11 @@
 //! Tauri commands: thin adapters over `drivyn-core` plus the scan orchestrator.
 
 use std::collections::HashMap;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use tauri::{AppHandle, Emitter, State};
 
+use crate::background::{BackgroundPrefs, BackgroundState};
 use crate::backups;
 use crate::catalog;
 use crate::clipboard;
@@ -18,7 +18,6 @@ use crate::job::{self, JobEvents};
 use crate::model::*;
 use crate::paths;
 use crate::state::{AppState, CachedItem, ItemAction};
-use crate::tray::{BackgroundChecks, TrayHandles};
 use crate::vendors;
 use crate::winget;
 use crate::wua;
@@ -29,22 +28,37 @@ pub const EVENT_ITEM_FINISHED: &str = "item-finished";
 pub const EVENT_SAFETY_REPORT: &str = "safety-report";
 pub const EVENT_LOG_LINE: &str = "log-line";
 
-fn emit_scan(app: &AppHandle, source: Source, state: ScanState, error: Option<AppError>) {
-    let _ = app.emit(
-        EVENT_SCAN_PROGRESS,
-        ScanProgress {
-            source,
-            state,
-            error,
-        },
-    );
+fn emit_scan(app: Option<&AppHandle>, source: Source, state: ScanState, error: Option<AppError>) {
+    if let Some(app) = app {
+        let _ = app.emit(
+            EVENT_SCAN_PROGRESS,
+            ScanProgress {
+                source,
+                state,
+                error,
+            },
+        );
+    }
 }
 
-/// Scans the requested source(s) for updates and caches the result for installation.
+/// Scans the requested source(s) for updates and caches the result for installation. Shared by
+/// the UI command and the window-less background checks.
 #[tauri::command]
 pub async fn check_updates(
     app: AppHandle,
     state: State<'_, AppState>,
+    background: State<'_, BackgroundState>,
+    kind: Option<ItemKind>,
+) -> Result<ScanResult, AppError> {
+    background.wait_for_background_scan().await;
+    let result = scan_all(Some(&app), &state, kind).await?;
+    background.set_last_scan(result.clone());
+    Ok(result)
+}
+
+pub async fn scan_all(
+    app: Option<&AppHandle>,
+    state: &AppState,
     kind: Option<ItemKind>,
 ) -> Result<ScanResult, AppError> {
     let _scan_guard = state.begin_scan()?;
@@ -87,7 +101,7 @@ pub async fn check_updates(
 
     // Windows Update drivers.
     if want_drivers {
-        emit_scan(&app, Source::WindowsUpdate, ScanState::Started, None);
+        emit_scan(app, Source::WindowsUpdate, ScanState::Started, None);
         let searched = tokio::task::spawn_blocking(wua::search)
             .await
             .unwrap_or_else(|err| {
@@ -112,12 +126,12 @@ pub async fn check_updates(
                         },
                     });
                 }
-                emit_scan(&app, Source::WindowsUpdate, ScanState::Finished, None);
+                emit_scan(app, Source::WindowsUpdate, ScanState::Finished, None);
                 tracing::info!("Windows Update scan returned {count} item(s)");
             }
             Err(err) => {
                 emit_scan(
-                    &app,
+                    app,
                     Source::WindowsUpdate,
                     ScanState::Failed,
                     Some(err.clone()),
@@ -133,7 +147,7 @@ pub async fn check_updates(
     // Vendor adapters.
     if let Some(hw) = &hardware {
         for source in vendors::relevant_sources(hw) {
-            emit_scan(&app, source, ScanState::Started, None);
+            emit_scan(app, source, ScanState::Started, None);
         }
         for (source, result) in vendors::check_all(hw, &state.http).await {
             match result {
@@ -154,13 +168,13 @@ pub async fn check_updates(
                         });
                     }
                     up_to_date.extend(vendor_check.up_to_date);
-                    emit_scan(&app, source, ScanState::Finished, None);
+                    emit_scan(app, source, ScanState::Finished, None);
                     tracing::info!(
                         "{source:?} scan returned {count} update(s), {current_count} up-to-date entr(ies)"
                     );
                 }
                 Err(err) => {
-                    emit_scan(&app, source, ScanState::Failed, Some(err.clone()));
+                    emit_scan(app, source, ScanState::Failed, Some(err.clone()));
                     source_errors.push(SourceError { source, error: err });
                 }
             }
@@ -172,7 +186,7 @@ pub async fn check_updates(
     let mut catalog_checked_hardware_ids: Vec<String> = Vec::new();
     if want_drivers {
         if let Some(hw) = &hardware {
-            emit_scan(&app, Source::Catalog, ScanState::Started, None);
+            emit_scan(app, Source::Catalog, ScanState::Started, None);
             match catalog::check(
                 hw,
                 &covered_hardware_ids,
@@ -195,13 +209,13 @@ pub async fn check_updates(
                     }
                     catalog_checked_hardware_ids.extend(result.checked_hardware_ids);
                     up_to_date.extend(result.up_to_date);
-                    emit_scan(&app, Source::Catalog, ScanState::Finished, None);
+                    emit_scan(app, Source::Catalog, ScanState::Finished, None);
                     tracing::info!(
                         "Microsoft Update Catalog scan returned {count} update(s), {current_count} up-to-date entr(ies)"
                     );
                 }
                 Err(err) => {
-                    emit_scan(&app, Source::Catalog, ScanState::Failed, Some(err.clone()));
+                    emit_scan(app, Source::Catalog, ScanState::Failed, Some(err.clone()));
                     source_errors.push(SourceError {
                         source: Source::Catalog,
                         error: err,
@@ -231,7 +245,7 @@ pub async fn check_updates(
 
     // Software via winget.
     if want_software {
-        emit_scan(&app, Source::Winget, ScanState::Started, None);
+        emit_scan(app, Source::Winget, ScanState::Started, None);
         match winget::check().await {
             Ok(winget_scan) => {
                 let count = winget_scan.items.len();
@@ -253,13 +267,13 @@ pub async fn check_updates(
                     });
                 }
                 up_to_date.extend(winget_scan.up_to_date);
-                emit_scan(&app, Source::Winget, ScanState::Finished, None);
+                emit_scan(app, Source::Winget, ScanState::Finished, None);
                 tracing::info!(
                     "winget scan returned {count} update(s), {current_count} up-to-date entr(ies)"
                 );
             }
             Err(err) => {
-                emit_scan(&app, Source::Winget, ScanState::Failed, Some(err.clone()));
+                emit_scan(app, Source::Winget, ScanState::Failed, Some(err.clone()));
                 source_errors.push(SourceError {
                     source: Source::Winget,
                     error: err,
@@ -511,62 +525,29 @@ pub async fn reboot_now(state: State<'_, AppState>) -> Result<(), AppError> {
     elevated::reboot_now().await
 }
 
-/// Updates the localized tray menu labels from the frontend.
+/// Persists background-related preferences and UI language from the frontend so tray-only mode
+/// (no WebView window) can run checks, notifications and localized tray labels.
 #[tauri::command]
-pub fn update_tray_menu(
-    handles: State<'_, TrayHandles>,
-    open: String,
-    check: String,
-    quit: String,
-) -> Result<(), AppError> {
-    handles.open.set_text(open).map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::Internal,
-            format!("cannot update tray menu: {err}"),
-        )
-    })?;
-    handles.check.set_text(check).map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::Internal,
-            format!("cannot update tray menu: {err}"),
-        )
-    })?;
-    handles.quit.set_text(quit).map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::Internal,
-            format!("cannot update tray menu: {err}"),
-        )
-    })?;
-    Ok(())
+pub fn sync_background_prefs(app: AppHandle, prefs: BackgroundPrefs) -> Result<(), AppError> {
+    crate::background::apply_synced_prefs(&app, prefs)
 }
 
-/// Sets the tray tooltip (for example "Drivyn — updates: 3").
+/// Updates the tray tooltip and remembers the visible update count for language changes.
 #[tauri::command]
-pub fn set_tray_tooltip(app: AppHandle, text: String) -> Result<(), AppError> {
-    if let Some(tray) = app.tray_by_id("main-tray") {
-        tray.set_tooltip(Some(text)).map_err(|err| {
-            AppError::with_detail(
-                ErrorCode::Internal,
-                format!("cannot set tray tooltip: {err}"),
-            )
-        })?;
-    }
-    Ok(())
+pub fn set_update_count(app: AppHandle, count: usize) {
+    crate::background::set_update_count(&app, count);
 }
 
-/// Applies the background check setting and timer interval (hours) from the frontend.
+/// Returns and clears a pending tray "Check for updates" request made while no window existed.
 #[tauri::command]
-pub fn set_background_checks(
-    state: State<'_, BackgroundChecks>,
-    enabled: bool,
-    interval_hours: u32,
-) {
-    state.enabled.store(enabled, Ordering::SeqCst);
-    state.interval_secs.store(
-        u64::from(interval_hours.clamp(1, 168)) * 3600,
-        Ordering::SeqCst,
-    );
-    state.notify.notify_one();
+pub fn take_pending_check(background: State<'_, BackgroundState>) -> bool {
+    background.take_pending_check()
+}
+
+/// Returns the last scan result so a recreated window can show results immediately.
+#[tauri::command]
+pub fn get_last_scan(background: State<'_, BackgroundState>) -> Option<ScanResult> {
+    background.last_scan()
 }
 
 /// Whether Drivyn is registered to start at Windows sign-in for this user.
