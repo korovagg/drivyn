@@ -55,7 +55,8 @@ so keeping it in sync matters.
    - `latest.json` — the manifest read by installed copies from
      `https://github.com/korovagg/drivyn/releases/latest/download/latest.json`.
 
-   The workflow also prepends the matching `CHANGELOG.md` section to the draft release notes.
+   The workflow also prepends the matching `CHANGELOG.md` section to the draft release notes and
+   writes it into the `notes` field of `latest.json` (shown in the in-app “What's new” dialog).
 6. Review the draft: check the notes and changelog, confirm the installer is present and that the file name matches
    `Drivyn_<version>_x64-setup.exe`. Optionally run the installer on a clean VM before publishing.
 7. **Publish the release** (not a draft, not a prerelease). Only then does `/releases/latest` point
