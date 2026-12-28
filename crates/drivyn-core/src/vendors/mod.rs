@@ -62,6 +62,9 @@ impl Offer {
 pub struct VendorCheck {
     pub offers: Vec<Offer>,
     pub up_to_date: Vec<UpToDateItem>,
+    /// Hardware ids of devices this adapter has already checked. The Microsoft Update Catalog
+    /// adapter skips these devices so the same hardware is not offered twice.
+    pub covered_hardware_ids: Vec<String>,
 }
 
 /// Builds an "up to date" entry for a driver device.

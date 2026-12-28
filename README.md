@@ -11,14 +11,14 @@
   </p>
 </div>
 
-**Drivyn** checks Windows Update and hardware vendors for driver updates, asks `winget` for program updates, and installs only what you select — with a driver backup and a System Restore point before any driver is touched.
+**Drivyn** checks Windows Update, the Microsoft Update Catalog and hardware vendors for driver updates, asks `winget` for program updates, and installs only what you select — with a driver backup and a System Restore point before any driver is touched.
 
 ![Drivyn main window](docs/assets/drivyn.png)
 
 ## Features
 
 - **Small native app** — Rust + Tauri 2, uses the WebView2 runtime that ships with Windows.
-- **Drivers** — Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth).
+- **Drivers** — Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth) and the Microsoft Update Catalog (Realtek audio/LAN, Bluetooth adapters, peripherals, Intel LAN/storage and other devices not covered by a vendor source).
 - **Programs** — everything `winget` can upgrade, including per-user packages (updated without elevation).
 - **Clear lists** — collapsible “Updates” and “Up to date” sections, search, sortable columns, and the update date for current drivers and programs.
 - **Background checks** — checks on startup (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates. Closing the window keeps Drivyn in the notification area; background checks notify you when updates are found.
@@ -53,10 +53,11 @@ The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` f
 
 | Tab | Source | What is checked |
 |---|---|---|
-| Drivers | Windows Update | Driver updates offered by Windows Update (`IsInstalled=0 and IsHidden=0 and Type='Driver'`), installed through the Windows Update Agent. Third-party devices without a dedicated adapter (Realtek audio/LAN, Bluetooth adapters, card readers, …) are listed as up to date when the Windows Update search succeeded and no driver is pending for them. |
+| Drivers | Windows Update | Driver updates offered by Windows Update (`IsInstalled=0 and IsHidden=0 and Type='Driver'`), installed through the Windows Update Agent. Devices not checked by another source are listed as up to date when the Windows Update search succeeded and no driver is pending for them. |
 | Drivers | NVIDIA | GPU name → product id → newest WHQL DCH driver (`lookupValueSearch.aspx`, `AjaxDriverService.php`). Silent install with `-s -noreboot`. |
 | Drivers | AMD | Adrenalin version from `amd.com` compared with the installed Radeon Software version; AMD Chipset Software compared with the uninstall entry version. Runs the AMD installer wizard. |
 | Drivers | Intel | Packages from the Intel DSA data feed that match your hardware ids and are newer than the installed driver: graphics, Wi-Fi, Bluetooth. Runs the Intel installer. |
+| Drivers | Microsoft Update Catalog | Real devices not covered by a dedicated adapter (NVIDIA/AMD hardware, devices matched by the Intel feed, devices with a pending Windows Update driver and OS-generic `VEN_PNP`/`VEN_ACPI`/`VEN_MSFT` devices are skipped): search by hardware id, newest `Drivers` package for the current Windows version, applicability checked on the update details page (supported hardware ids, AMD64). Devices on a generic Microsoft inbox driver (`10.0.x`) accept a vendor package even when the vendor version number is lower; Microsoft packages are never downgraded. Install: `.cab` from Microsoft's catalog CDN, SHA-256/SHA-1 check, `expand.exe`, matching INF (`DriverVer` and hardware id), `.cat` Authenticode check, `pnputil /add-driver <inf> /install`, post-install version check. |
 | Software | winget | `winget list --upgrade-available`, upgraded one by one with `winget upgrade --id <id> -e --silent`. |
 
 Before the first driver install of a job, Drivyn:
@@ -97,8 +98,10 @@ Drivyn has **no telemetry, no analytics, no crash reporting and no accounts**. I
 | AMD driver download | `drivers.amd.com` |
 | Intel DSA data feed | `dsadata.intel.com` |
 | Intel driver download | `downloadmirror.intel.com` |
+| Microsoft Update Catalog lookup | `www.catalog.update.microsoft.com` |
+| Microsoft Update Catalog download | `catalog.s.download.windowsupdate.com`, `*.download.windowsupdate.com`, `catalog.sf.dl.delivery.mp.microsoft.com` |
 | App updates | `github.com` (and GitHub release asset hosts) — `releases/latest/download/latest.json` |
-| Links opened in your browser (only when you click “Details”, license, privacy or support links) | `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `github.com`, `korowin.win` |
+| Links opened in your browser (only when you click “Details”, license, privacy or support links) | `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `www.catalog.update.microsoft.com`, `github.com`, `korowin.win` |
 
 Windows Update is performed by the Windows Update Agent (Microsoft endpoints managed by Windows). `winget` talks to its own Microsoft sources when Drivyn runs it. Both tools run with the settings already configured on your PC; Drivyn does not change Windows Update policies and does not register Microsoft Update.
 
@@ -108,6 +111,7 @@ Drivyn identifies itself as `Drivyn/<version> (+https://github.com/korovagg/driv
 
 - Vendor installers are downloaded only over HTTPS from the hosts listed above, checked against the SHA-1 from the vendor feed when one is published, and must have a valid Authenticode signature whose `CN` or `O` attribute exactly equals the vendor's legal name (`NVIDIA Corporation`, `Advanced Micro Devices, Inc.`, `Intel Corporation`) before they are run.
 - Windows Update drivers are downloaded and installed by the Windows Update Agent itself.
+- Microsoft Update Catalog drivers are downloaded only over HTTPS from the hosts listed above, checked against the SHA-256 (or SHA-1) from the catalog response, and the extracted INF must target the device and match the offered version; all `.cat` files in the package must have a valid Authenticode signature before `pnputil` installs the driver.
 - Self-updates are verified with the Tauri updater signature (minisign public key embedded in the app).
 - Driver updates can still go wrong, as with any driver update; that is what the backup and restore point are for. The software is provided “as is”, without warranty — see [LICENSE](LICENSE).
 - Drivyn is not affiliated with NVIDIA, AMD, Intel or Microsoft. All trademarks belong to their owners.
@@ -121,7 +125,7 @@ Drivyn has been tested on one physical PC: Windows 11 x64 (build 26100, Russian 
 
 Tested on that machine:
 
-- scans from Windows Update, NVIDIA, AMD, the Intel feed and winget, including the “up to date” list and search;
+- scans from Windows Update, NVIDIA, AMD, the Intel feed, the Microsoft Update Catalog and winget, including the “up to date” list and search;
 - a program update through winget;
 - a failed winget update while the target program is running;
 - in-app self-update from one release to another;
@@ -134,6 +138,7 @@ Not tested yet:
 - clean install, uninstall and Windows 10;
 - installing drivers through Windows Update (no pending driver updates were available);
 - NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
+- installing a Microsoft Update Catalog driver through `pnputil` on real hardware (lookup, `.cab` download, checksum, INF matching and signature checks are covered by unit and live tests);
 - the installed-version check after a real AMD update (covered by unit tests only; no newer AMD update was available on the test machine);
 - restoring drivers from a backup (covered by unit tests only; restore was not executed against real hardware);
 - the elevated helper (UAC prompt), tray/background notifications and Windows sign-in autostart end-to-end: the non-elevated UI, helper protocol, tray, timer, settings and the Run-key round trip are compile- and unit-tested, but a real install/restore through the elevated helper and an actual Windows sign-in still need a manual check;
@@ -189,9 +194,10 @@ cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib -- --ignored --no
 
 ```
 src/                  React + TypeScript UI (tabs, table, banners, i18n dictionaries)
-crates/drivyn-core/   Rust core: Windows Update Agent, winget runner/parser, WMI hardware
-                      inventory, vendor adapters (NVIDIA / AMD / Intel), installer engine,
-                      safety (driver export, restore point), restart detection
+crates/drivyn-core/   Rust core: Windows Update Agent, Microsoft Update Catalog adapter,
+                      winget runner/parser, WMI hardware inventory, vendor adapters
+                      (NVIDIA / AMD / Intel), installer engine, safety (driver export,
+                      restore point), restart detection
 crates/drivyn-core/tests/fixtures/  Captured responses and tables used by the unit tests
 src-tauri/            Tauri shell: commands, events, admin manifest, per-machine NSIS bundle
 docs/                 Source notes, release runbook, winget guide, screenshots

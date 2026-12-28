@@ -16,6 +16,8 @@ reqwest = { version = "0.13", default-features = false, features = ["native-tls"
 futures-util = "0.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 sha1 = "0.11"
+sha2 = "0.11"
+base64 = "0.23"
 encoding_rs = "0.8"
 regex = "1"
 url = "2"

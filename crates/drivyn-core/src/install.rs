@@ -226,8 +226,38 @@ pub fn signature_script() -> &'static str {
     "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $s = Get-AuthenticodeSignature -LiteralPath $env:DRIVYN_SIGNATURE_PATH; [pscustomobject]@{ status = [string]$s.Status; subject = if ($s.SignerCertificate) { $s.SignerCertificate.Subject } else { '' } } | ConvertTo-Json -Compress"
 }
 
-/// Verifies that `path` has a valid Authenticode signature from the expected vendor.
-pub async fn verify_authenticode(path: &Path, vendor: Vendor) -> AppResult<SignatureInfo> {
+fn signature_detail(info: &SignatureInfo) -> String {
+    format!(
+        "status={}, subject={}",
+        info.status,
+        if info.subject.is_empty() {
+            "<none>"
+        } else {
+            info.subject.as_str()
+        }
+    )
+}
+
+/// Module path for Windows PowerShell 5.1 helper processes. PowerShell 7 puts its own module
+/// directories into `PSModulePath`, and Windows PowerShell 5.1 then fails to autoload
+/// `Microsoft.PowerShell.Security` (`Get-AuthenticodeSignature`) when the app (or a test) is
+/// started from a PowerShell 7 session.
+pub(crate) fn windows_powershell_module_path() -> std::ffi::OsString {
+    let system_root =
+        std::env::var_os("SystemRoot").unwrap_or_else(|| std::ffi::OsString::from(r"C:\Windows"));
+    let mut modules = std::path::PathBuf::from(system_root);
+    modules.push(r"System32\WindowsPowerShell\v1.0\Modules");
+    let mut out = modules.into_os_string();
+    if let Some(program_files) = std::env::var_os("ProgramFiles") {
+        let mut shared = std::path::PathBuf::from(program_files);
+        shared.push(r"WindowsPowerShell\Modules");
+        out.push(";");
+        out.push(shared);
+    }
+    out
+}
+
+async fn signature_info(path: &Path) -> AppResult<SignatureInfo> {
     let mut cmd = Command::new("powershell.exe");
     cmd.args([
         "-NoProfile",
@@ -238,6 +268,7 @@ pub async fn verify_authenticode(path: &Path, vendor: Vendor) -> AppResult<Signa
         signature_script(),
     ]);
     cmd.env("DRIVYN_SIGNATURE_PATH", path);
+    cmd.env("PSModulePath", windows_powershell_module_path());
     cmd.stdin(Stdio::null());
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
@@ -248,21 +279,18 @@ pub async fn verify_authenticode(path: &Path, vendor: Vendor) -> AppResult<Signa
         })?
         .map_err(|err| AppError::with_detail(ErrorCode::InstallerSpawnFailed, err.to_string()))?;
     let stdout = decode::decode_console_bytes(&output.stdout);
-    let info = parse_signature_json(&stdout).ok_or_else(|| {
+    parse_signature_json(&stdout).ok_or_else(|| {
         AppError::with_detail(
             ErrorCode::SignatureInvalid,
             format!("could not read signature status: {}", stdout.trim()),
         )
-    })?;
-    let detail = format!(
-        "status={}, subject={}",
-        info.status,
-        if info.subject.is_empty() {
-            "<none>"
-        } else {
-            info.subject.as_str()
-        }
-    );
+    })
+}
+
+/// Verifies that `path` has a valid Authenticode signature from the expected vendor.
+pub async fn verify_authenticode(path: &Path, vendor: Vendor) -> AppResult<SignatureInfo> {
+    let info = signature_info(path).await?;
+    let detail = signature_detail(&info);
     if !info.status.eq_ignore_ascii_case("Valid") {
         return Err(AppError::with_detail(ErrorCode::SignatureInvalid, detail));
     }
@@ -270,6 +298,20 @@ pub async fn verify_authenticode(path: &Path, vendor: Vendor) -> AppResult<Signa
         return Err(AppError::with_detail(
             ErrorCode::SignatureInvalid,
             format!("unexpected signer: {detail}"),
+        ));
+    }
+    Ok(info)
+}
+
+/// Verifies that `path` has a valid Authenticode signature from any trusted signer. Used for the
+/// `.cat` files inside Microsoft-hosted catalog driver packages (usually signed by the Microsoft
+/// Windows Hardware Compatibility Publisher).
+pub async fn verify_any_authenticode(path: &Path) -> AppResult<SignatureInfo> {
+    let info = signature_info(path).await?;
+    if !info.status.eq_ignore_ascii_case("Valid") {
+        return Err(AppError::with_detail(
+            ErrorCode::SignatureInvalid,
+            signature_detail(&info),
         ));
     }
     Ok(info)

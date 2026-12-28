@@ -117,6 +117,48 @@ mod tests {
     }
 
     #[test]
+    fn catalog_item_round_trips_through_helper_protocol() {
+        let cached = CachedItem {
+            item: UpdateItem {
+                id: "catalog:ven_10ec&dev_8168".into(),
+                kind: ItemKind::Driver,
+                source: Source::Catalog,
+                category: "network".into(),
+                name: "Realtek PCIe GbE Family Controller".into(),
+                installed_version: Some("10.50.0.1".into()),
+                available_version: "10.79.50.1003".into(),
+                release_date: Some("2025-10-02".into()),
+                size_bytes: Some(598_000),
+                details_url: None,
+                install_kind: InstallKind::CatalogDriver,
+            },
+            action: ItemAction::Catalog {
+                update_id: "55e4c288-1590-4fed-b4c1-248ebd64da45".into(),
+                hardware_ids: vec![r"PCI\VEN_10EC&DEV_8168&SUBSYS_81681849&REV_15".into()],
+            },
+        };
+        let request = HelperRequest::InstallItems {
+            items: vec![cached],
+            ids: vec!["catalog:ven_10ec&dev_8168".into()],
+        };
+        let parsed = parse_request(&encode_line(&request).unwrap()).unwrap();
+        match parsed {
+            HelperRequest::InstallItems { items, .. } => match &items[0].action {
+                ItemAction::Catalog {
+                    update_id,
+                    hardware_ids,
+                } => {
+                    assert_eq!(update_id, "55e4c288-1590-4fed-b4c1-248ebd64da45");
+                    assert_eq!(hardware_ids.len(), 1);
+                    assert_eq!(items[0].item.source, Source::Catalog);
+                }
+                other => panic!("unexpected action: {other:?}"),
+            },
+            other => panic!("unexpected request: {other:?}"),
+        }
+    }
+
+    #[test]
     fn messages_round_trip_and_mark_terminal() {
         let progress = HelperMessage::Job {
             progress: JobProgress::phase("app", crate::model::JobPhase::Preparing),

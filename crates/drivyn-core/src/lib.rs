@@ -2,6 +2,7 @@
 //!
 //! Modules:
 //! - [`wua`] — Windows Update Agent driver search/install;
+//! - [`catalog`] — Microsoft Update Catalog driver lookup and install;
 //! - [`winget`] — `winget` runner and table parser;
 //! - [`hardware`] — WMI device inventory;
 //! - [`vendors`] — NVIDIA, AMD and Intel adapters;
@@ -10,6 +11,7 @@
 
 pub mod autostart;
 pub mod backups;
+pub mod catalog;
 pub mod clipboard;
 pub mod decode;
 pub mod devices;

@@ -68,13 +68,14 @@
     "nvidia": "NVIDIA",
     "amd": "AMD",
     "intel": "Intel",
+    "catalog": "Каталог Microsoft Update",
     "winget": "winget"
   },
   "empty": {
     "beforeTitle": "Проверьте обновления",
-    "beforeHint": "Drivyn ищет обновления драйверов в Windows Update, NVIDIA, AMD и Intel, а обновления программ — через winget.",
+    "beforeHint": "Drivyn ищет обновления драйверов в Windows Update, NVIDIA, AMD, Intel и каталоге Microsoft Update, а обновления программ — через winget.",
     "driversTitle": "Обновлений драйверов нет",
-    "driversHint": "Drivyn проверил Windows Update и производителей вашего оборудования.",
+    "driversHint": "Drivyn проверил Windows Update, производителей оборудования и каталог Microsoft Update.",
     "softwareTitle": "Обновлений программ нет",
     "softwareHint": "Drivyn запросил у winget новые версии установленных программ."
   },
@@ -230,6 +231,8 @@
     "wua_search_failed": "Windows Update не смог выполнить поиск драйверов.",
     "wua_download_failed": "Windows Update не смог скачать драйвер.",
     "wua_install_failed": "Windows Update не смог установить драйвер.",
+    "catalog_unavailable": "Не удалось проверить устройства в каталоге Microsoft Update.",
+    "catalog_package_invalid": "Пакет драйвера из каталога Microsoft Update повреждён или не подходит этому устройству.",
     "hardware_query_failed": "Не удалось получить список устройств компьютера — драйверы производителей не проверялись.",
     "vendor_unavailable": "Не удалось проверить {{source}}.",
     "http_failed": "Сетевой запрос не удался.",
@@ -242,6 +245,7 @@
     "installer_timed_out": "Установщик не завершился вовремя. Закройте его окно и попробуйте снова.",
     "installer_spawn_failed": "Не удалось запустить установщик.",
     "update_not_applied": "Установщик завершился, но обновление не установилось (установлена версия {{installed}}, ожидалась {{available}}).",
+    "driver_install_failed": "Не удалось установить драйвер (код {{code}}).",
     "pnputil_failed": "Не удалось сохранить резервную копию драйверов, поэтому обновления драйверов пропущены.",
     "driver_restore_failed": "Не удалось восстановить драйверы из резервной копии.",
     "restore_point_failed": "Не удалось создать точку восстановления системы.",

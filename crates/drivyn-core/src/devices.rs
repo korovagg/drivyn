@@ -66,9 +66,13 @@ pub fn matches_pending_update(hardware_ids: &[String], pending_hardware_ids: &[S
 
 /// Builds the "up to date" entries for third-party hardware devices checked through Windows
 /// Update. Should only be called after a successful Windows Update driver search.
+///
+/// `checked_hardware_ids` lists hardware ids of devices that another source (the Microsoft Update
+/// Catalog adapter) has already checked and reports itself; those devices are skipped here.
 pub fn windows_update_up_to_date(
     hw: &Hardware,
     pending_hardware_ids: &[String],
+    checked_hardware_ids: &[String],
 ) -> Vec<UpToDateItem> {
     let mut out: Vec<UpToDateItem> = Vec::new();
     for device in &hw.pnp_devices {
@@ -89,6 +93,9 @@ pub fn windows_update_up_to_date(
             continue;
         }
         if matches_pending_update(&device.hardware_ids, pending_hardware_ids) {
+            continue;
+        }
+        if matches_pending_update(&device.hardware_ids, checked_hardware_ids) {
             continue;
         }
 
@@ -165,7 +172,7 @@ mod tests {
             &[r"HDAUDIO\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_18492228&REV_1001"],
         );
         audio.driver_date = Some("2026-03-14".into());
-        let items = windows_update_up_to_date(&hardware(vec![audio]), &[]);
+        let items = windows_update_up_to_date(&hardware(vec![audio]), &[], &[]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].updated_at.as_deref(), Some("2026-03-14"));
     }
@@ -300,7 +307,7 @@ mod tests {
             ),
         ]);
 
-        let items = windows_update_up_to_date(&hw, &[]);
+        let items = windows_update_up_to_date(&hw, &[], &[]);
         let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
         // Sorted by category (audio, bluetooth, input, network), then by device name.
         assert_eq!(
@@ -354,7 +361,7 @@ mod tests {
                 &[r"ACPI\VEN_AMDI&DEV_0001"],
             ),
         ]);
-        let items = windows_update_up_to_date(&hw, &[]);
+        let items = windows_update_up_to_date(&hw, &[], &[]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].installed_version.as_deref(), Some("3.0.5.0"));
         assert_eq!(items[0].category, "chipset");
@@ -365,7 +372,7 @@ mod tests {
     #[ignore = "queries live WMI on the host machine"]
     fn live_devices_up_to_date_on_this_machine() {
         let hw = crate::hardware::detect().expect("WMI");
-        let items = windows_update_up_to_date(&hw, &[]);
+        let items = windows_update_up_to_date(&hw, &[], &[]);
         eprintln!("live up-to-date devices from WMI ({}):", items.len());
         for item in &items {
             eprintln!(
@@ -399,13 +406,45 @@ mod tests {
             ),
         ]);
         let pending = vec![r"pci\ven_10ec&dev_8168&subsys_81681849&rev_15".to_string()];
-        let items = windows_update_up_to_date(&hw, &pending);
+        let items = windows_update_up_to_date(&hw, &pending, &[]);
         let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
         assert_eq!(names, vec!["Realtek High Definition Audio"]);
 
         // A pending id that is a prefix of the device id also matches; empty ids never match.
         let pending_prefix = vec![r"PCI\VEN_10EC&DEV_8168".to_string()];
-        assert_eq!(windows_update_up_to_date(&hw, &pending_prefix).len(), 1);
-        assert_eq!(windows_update_up_to_date(&hw, &["".to_string()]).len(), 2);
+        assert_eq!(
+            windows_update_up_to_date(&hw, &pending_prefix, &[]).len(),
+            1
+        );
+        assert_eq!(
+            windows_update_up_to_date(&hw, &["".to_string()], &[]).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn devices_checked_by_the_catalog_are_not_listed_again() {
+        let hw = hardware(vec![
+            device(
+                "Realtek PCIe GbE Family Controller",
+                "NET",
+                Vendor::Other,
+                "Realtek",
+                "1168.31.603.2026",
+                &[r"PCI\VEN_10EC&DEV_8168&SUBSYS_81681849&REV_15"],
+            ),
+            device(
+                "Realtek High Definition Audio",
+                "MEDIA",
+                Vendor::Other,
+                "Realtek",
+                "6.0.9618.1",
+                &[r"HDAUDIO\FUNC_01&VEN_10EC&DEV_1220&SUBSYS_18492228&REV_1001"],
+            ),
+        ]);
+        let checked = vec![r"PCI\VEN_10EC&DEV_8168&SUBSYS_81681849&REV_15".to_string()];
+        let items = windows_update_up_to_date(&hw, &[], &checked);
+        let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
+        assert_eq!(names, vec!["Realtek High Definition Audio"]);
     }
 }

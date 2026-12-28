@@ -211,6 +211,7 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
                 Some("nvidia:gpu"),
                 latest.release_date.or_else(|| gpu.driver_date.clone()),
             )],
+            covered_hardware_ids: Vec::new(),
         });
     }
     tracing::info!(target: "nvidia", "{} driver {} -> {} available", gpu.name, installed, latest.version);
@@ -232,6 +233,7 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
             vendor: Vendor::Nvidia,
         }],
         up_to_date: Vec::new(),
+        covered_hardware_ids: Vec::new(),
     })
 }
 

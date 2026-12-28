@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type ItemKind = "driver" | "software";
-export type Source = "windows_update" | "nvidia" | "amd" | "intel" | "winget";
+export type Source = "windows_update" | "nvidia" | "amd" | "intel" | "catalog" | "winget";
 export type ItemStatus = "done" | "failed" | "skipped";
 export type JobPhase =
   | "queued"
@@ -27,7 +27,8 @@ export interface AppError {
 export type InstallKind =
   | { type: "wua_update" }
   | { type: "winget" }
-  | { type: "vendor_installer"; interactive: boolean };
+  | { type: "vendor_installer"; interactive: boolean }
+  | { type: "catalog_driver" };
 
 export interface UpdateItem {
   id: string;

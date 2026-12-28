@@ -10,8 +10,8 @@ mod elevated;
 mod tray;
 
 pub use drivyn_core::{
-    autostart, backups, clipboard, decode, devices, errors, hardware, helper, history, http,
-    install, job, log, model, paths, reboot, safety, state, vendors, version, winget, wua,
+    autostart, backups, catalog, clipboard, decode, devices, errors, hardware, helper, history,
+    http, install, job, log, model, paths, reboot, safety, state, vendors, version, winget, wua,
 };
 
 use tauri::Manager;

@@ -18,6 +18,7 @@ pub enum Source {
     Nvidia,
     Amd,
     Intel,
+    Catalog,
     Winget,
 }
 
@@ -28,6 +29,7 @@ impl Source {
             Source::Nvidia => "nvidia",
             Source::Amd => "amd",
             Source::Intel => "intel",
+            Source::Catalog => "catalog",
             Source::Winget => "winget",
         }
     }
@@ -39,6 +41,7 @@ pub enum InstallKind {
     WuaUpdate,
     Winget,
     VendorInstaller { interactive: bool },
+    CatalogDriver,
 }
 
 /// One updatable item shown in the UI.

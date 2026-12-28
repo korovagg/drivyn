@@ -83,6 +83,9 @@ pub struct IntelMatch {
     pub interactive: bool,
     pub details_url: Option<String>,
     pub release_date: Option<String>,
+    /// Hardware ids of the devices this package matched; returned by `check` so the Microsoft
+    /// Update Catalog adapter does not check the same devices again.
+    pub matched_hardware_ids: Vec<String>,
 }
 
 /// Extracts `software-configurations.json` from the feed zip archive.
@@ -252,6 +255,7 @@ pub fn evaluate(
 
     // (installed, available, is_update)
     let mut best: Option<(String, String, bool)> = None;
+    let mut matched_hardware_ids: Vec<String> = Vec::new();
     for component in &config.components {
         let Some(available_raw) = component.version.as_deref() else {
             continue;
@@ -271,6 +275,14 @@ pub fn evaluate(
                     .any(|id| pattern_matches_hardware_id(pattern, id));
                 if !device_matches {
                     continue;
+                }
+                for id in &device.hardware_ids {
+                    if !matched_hardware_ids
+                        .iter()
+                        .any(|known| known.eq_ignore_ascii_case(id))
+                    {
+                        matched_hardware_ids.push(id.clone());
+                    }
                 }
                 let is_update = is_newer(available, &device.driver_version);
                 let better = match &best {
@@ -313,6 +325,7 @@ pub fn evaluate(
         silent_args,
         details_url: config.url.clone(),
         release_date,
+        matched_hardware_ids,
     })
 }
 
@@ -353,10 +366,19 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
     let family = current_os_family();
     let mut offers = Vec::new();
     let mut up_to_date: Vec<UpToDateItem> = Vec::new();
+    let mut covered_hardware_ids: Vec<String> = Vec::new();
     for config in &configs {
         let Some(found) = evaluate(config, hw, family) else {
             continue;
         };
+        for id in &found.matched_hardware_ids {
+            if !covered_hardware_ids
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(id))
+            {
+                covered_hardware_ids.push(id.clone());
+            }
+        }
         let name = config
             .name
             .clone()
@@ -403,7 +425,11 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
         offers.len(),
         up_to_date.len()
     );
-    Ok(VendorCheck { offers, up_to_date })
+    Ok(VendorCheck {
+        offers,
+        up_to_date,
+        covered_hardware_ids,
+    })
 }
 
 #[cfg(test)]
@@ -555,6 +581,10 @@ mod tests {
             Some("69c6d8d98950759bc141a3744641a13b8c182c75")
         );
         assert_eq!(found.size_bytes, Some(66_323_056));
+        assert_eq!(
+            found.matched_hardware_ids,
+            vec![r"PCI\VEN_8086&DEV_51F0&SUBSYS_00948086&REV_01".to_string()]
+        );
         // The feed does not allow silent installation for this package → vendor wizard.
         assert!(found.interactive);
         assert!(found.silent_args.is_none());

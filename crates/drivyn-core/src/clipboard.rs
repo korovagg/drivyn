@@ -22,6 +22,10 @@ pub fn copy_text(text: &str) -> AppResult<()> {
         "Set-Clipboard -Value $env:DRIVYN_CLIPBOARD_TEXT",
     ]);
     cmd.env("DRIVYN_CLIPBOARD_TEXT", &text);
+    cmd.env(
+        "PSModulePath",
+        crate::install::windows_powershell_module_path(),
+    );
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());

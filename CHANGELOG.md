@@ -4,6 +4,21 @@ All notable changes to Drivyn are documented in this file. The format follows [K
 
 ## [Unreleased]
 
+### Added
+
+- Microsoft Update Catalog driver checks for devices not covered by the vendor adapters (Realtek audio/LAN, Bluetooth adapters, peripherals, Intel LAN/ME/storage and other devices): search by hardware id, applicability check on the update details page (supported hardware ids, AMD64, Windows version), real “Up to date” versions from the catalog.
+- Installing catalog drivers in the elevated helper: `.cab` download with SHA-256/SHA-1 verification, `expand.exe`, matching INF check, `.cat` Authenticode check and `pnputil /add-driver … /install` with a post-install version check.
+
+### Fixed
+
+- Intel devices outside the Intel DSA scope (LAN, ME, RST, Serial IO, …) are no longer skipped from the device checks, and devices checked in the catalog are not duplicated in the Windows Update “up to date” list.
+- PowerShell helpers (Authenticode checks, System Restore point, clipboard) get a clean Windows PowerShell module path, so they keep working when Drivyn is started from a PowerShell 7 session; `Get-AuthenticodeSignature` no longer fails to load `Microsoft.PowerShell.Security`.
+
+### Changed
+
+- Catalog lookups skip OS-generic platform devices (`VEN_PNP`, `VEN_ACPI`, `VEN_MSFT`) and raw NVIDIA/AMD hardware ids even when Windows labels them with generic Microsoft driver names — scans are faster and the “Up to date” list contains only real checked devices.
+- Devices running a generic Microsoft inbox driver (`10.0.x`) accept a vendor catalog package even when the vendor version number is lower (e.g. Realtek audio `6.0.x`); packages from Microsoft are still compared numerically so inbox drivers are never downgraded.
+
 ## [0.3.1] - 2026-12-28
 
 ### Fixed

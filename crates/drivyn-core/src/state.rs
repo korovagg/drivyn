@@ -34,6 +34,10 @@ pub enum ItemAction {
         interactive: bool,
         vendor: Vendor,
     },
+    Catalog {
+        update_id: String,
+        hardware_ids: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

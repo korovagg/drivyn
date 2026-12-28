@@ -7,6 +7,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 
 use crate::backups;
+use crate::catalog;
 use crate::clipboard;
 use crate::elevated;
 use crate::errors::{AppError, ErrorCode};
@@ -59,6 +60,8 @@ pub async fn check_updates(
     // Windows Update search succeeded (needed for the "up to date" device list).
     let mut pending_hardware_ids: Vec<String> = Vec::new();
     let mut wua_checked = false;
+    // Hardware ids of devices checked by the dedicated vendor adapters (currently Intel DSA).
+    let mut covered_hardware_ids: Vec<String> = Vec::new();
 
     // Hardware inventory (drivers only).
     let hardware: Option<Hardware> = if want_drivers {
@@ -137,6 +140,7 @@ pub async fn check_updates(
                 Ok(vendor_check) => {
                     let count = vendor_check.offers.len();
                     let current_count = vendor_check.up_to_date.len();
+                    covered_hardware_ids.extend(vendor_check.covered_hardware_ids.iter().cloned());
                     for offer in vendor_check.offers {
                         cached.push(CachedItem {
                             item: offer.to_item(),
@@ -163,13 +167,60 @@ pub async fn check_updates(
         }
     }
 
+    // Remaining devices: Microsoft Update Catalog lookup by hardware id (everything not owned
+    // by a dedicated vendor adapter and without a pending Windows Update driver).
+    let mut catalog_checked_hardware_ids: Vec<String> = Vec::new();
+    if want_drivers {
+        if let Some(hw) = &hardware {
+            emit_scan(&app, Source::Catalog, ScanState::Started, None);
+            match catalog::check(
+                hw,
+                &covered_hardware_ids,
+                &pending_hardware_ids,
+                &state.http,
+            )
+            .await
+            {
+                Ok(result) => {
+                    let count = result.offers.len();
+                    let current_count = result.up_to_date.len();
+                    for offer in result.offers {
+                        cached.push(CachedItem {
+                            item: offer.item,
+                            action: ItemAction::Catalog {
+                                update_id: offer.update_id,
+                                hardware_ids: offer.hardware_ids,
+                            },
+                        });
+                    }
+                    catalog_checked_hardware_ids.extend(result.checked_hardware_ids);
+                    up_to_date.extend(result.up_to_date);
+                    emit_scan(&app, Source::Catalog, ScanState::Finished, None);
+                    tracing::info!(
+                        "Microsoft Update Catalog scan returned {count} update(s), {current_count} up-to-date entr(ies)"
+                    );
+                }
+                Err(err) => {
+                    emit_scan(&app, Source::Catalog, ScanState::Failed, Some(err.clone()));
+                    source_errors.push(SourceError {
+                        source: Source::Catalog,
+                        error: err,
+                    });
+                }
+            }
+        }
+    }
+
     // Devices checked through Windows Update: third-party hardware without a dedicated adapter
     // is listed as up to date when the Windows Update search succeeded and no driver update is
-    // pending for it.
+    // pending for it. Devices already checked in the catalog are reported by that adapter.
     if want_drivers && wua_checked {
         if let Some(hw) = &hardware {
-            let devices_current =
-                crate::devices::windows_update_up_to_date(hw, &pending_hardware_ids);
+            let devices_current = crate::devices::windows_update_up_to_date(
+                hw,
+                &pending_hardware_ids,
+                &catalog_checked_hardware_ids,
+            );
             tracing::info!(
                 "Windows Update device check: {} device(s) up to date",
                 devices_current.len()

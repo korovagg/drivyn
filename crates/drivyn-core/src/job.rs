@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 
+use crate::catalog::{self, CatalogPhase};
 use crate::errors::{AppError, AppResult, ErrorCode};
 use crate::hardware::Vendor;
 use crate::history::{self, HistoryEntry};
@@ -228,6 +229,45 @@ async fn run_item(
                     ErrorCode::Internal,
                     format!("Windows Update task failed: {err}"),
                 ))),
+            }
+        }
+        ItemAction::Catalog {
+            update_id,
+            hardware_ids,
+        } => {
+            let events_phase = events.clone();
+            let id_phase = id.clone();
+            let update_label = update_id.clone();
+            let on_phase = move |phase: CatalogPhase| {
+                let job_phase = match phase {
+                    CatalogPhase::Downloading => JobPhase::Downloading,
+                    CatalogPhase::Verifying => JobPhase::Verifying,
+                    CatalogPhase::Installing => JobPhase::Installing,
+                };
+                log(
+                    events_phase.as_ref(),
+                    &format!("microsoft update catalog: {phase:?} update {update_label}"),
+                );
+                events_phase.job(JobProgress::phase(&id_phase, job_phase));
+            };
+            log(
+                events.as_ref(),
+                &format!("microsoft update catalog: installing update {update_id}"),
+            );
+            match catalog::install(
+                &id,
+                update_id,
+                hardware_ids,
+                &cached.item.available_version,
+                &state.http,
+                &on_phase,
+            )
+            .await
+            {
+                Ok(outcome) => Ok(ItemOutcome {
+                    reboot_required: outcome.reboot_required,
+                }),
+                Err(err) => Err(ItemFailure::failed(err)),
             }
         }
         ItemAction::Vendor {

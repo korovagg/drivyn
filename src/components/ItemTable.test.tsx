@@ -197,4 +197,51 @@ describe("ItemTable", () => {
     expect(screen.getByText("Preparing")).toBeInTheDocument();
     expect(screen.getByText("Queued")).toBeInTheDocument();
   });
+
+  it("renders catalog-sourced updates and up-to-date devices", () => {
+    const catalogUpdate: UpdateItem = {
+      id: "catalog:ven_10ec&dev_8168",
+      kind: "driver",
+      source: "catalog",
+      category: "network",
+      name: "Realtek PCIe GbE Family Controller",
+      installedVersion: "10.50.0.1",
+      availableVersion: "10.79.50.1003",
+      releaseDate: "2025-10-02",
+      sizeBytes: 598000,
+      detailsUrl:
+        "https://www.catalog.update.microsoft.com/ScopedViewInline.aspx?updateid=guid",
+      installKind: { type: "catalog_driver" },
+    };
+    const catalogCurrent: UpToDateItem = {
+      kind: "driver",
+      source: "catalog",
+      category: "audio",
+      name: "Realtek High Definition Audio",
+      installedVersion: "6.0.9618.1",
+      latestVersion: "6.0.9618.1",
+    };
+    render(
+      <ItemTable
+        items={[catalogUpdate]}
+        upToDate={[catalogCurrent]}
+        selected={new Set()}
+        rowStates={{}}
+        busy={false}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onOpenDetails={vi.fn()}
+        onIgnore={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Realtek PCIe GbE Family Controller")).toBeInTheDocument();
+    expect(screen.getByText("10.79.50.1003")).toBeInTheDocument();
+    expect(screen.getByText("Realtek High Definition Audio")).toBeInTheDocument();
+    const badges = screen.getAllByText("Microsoft Update Catalog");
+    expect(badges).toHaveLength(2);
+    for (const badge of badges) {
+      expect(badge).toHaveClass("badge", "badge-catalog");
+    }
+  });
 });

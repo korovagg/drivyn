@@ -173,7 +173,12 @@ pub fn backup_drivers(root: &Path) -> AppResult<(PathBuf, usize)> {
 /// was already created in the last 24 hours; callers treat that as a warning.
 pub fn create_restore_point() -> AppResult<()> {
     tracing::info!(target: "safety", "creating a System Restore point");
-    let output = hidden_command("powershell.exe")
+    let mut cmd = hidden_command("powershell.exe");
+    cmd.env(
+        "PSModulePath",
+        crate::install::windows_powershell_module_path(),
+    );
+    let output = cmd
         .args([
             "-NoProfile",
             "-NonInteractive",

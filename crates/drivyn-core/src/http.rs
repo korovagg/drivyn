@@ -33,6 +33,7 @@ pub const ALLOWED_OPEN_HOSTS: &[&str] = &[
     "*.intel.com",
     "learn.microsoft.com",
     "support.microsoft.com",
+    "www.catalog.update.microsoft.com",
 ];
 
 const MAX_REDIRECTS: usize = 6;
@@ -180,28 +181,48 @@ impl Http {
         let response = self
             .get_following(url, allow, None, user_agent, None)
             .await?;
-        if let Some(length) = response.content_length() {
-            if length > max_bytes as u64 {
-                return Err(AppError::with_detail(
-                    ErrorCode::DownloadTooLarge,
-                    format!("{url} is {length} bytes, limit is {max_bytes}"),
-                ));
-            }
+        read_body_limited(response, max_bytes, url).await
+    }
+
+    /// Posts an `application/x-www-form-urlencoded` form and returns the response body. Same
+    /// security rules as GET: https only, the host must be allowlisted and the response is
+    /// size-limited. Redirects are not followed for form posts.
+    pub async fn post_form_bytes(
+        &self,
+        url: &str,
+        allow: &[&str],
+        max_bytes: usize,
+        form: &[(&str, &str)],
+        referer: Option<&str>,
+    ) -> AppResult<Vec<u8>> {
+        let parsed = Url::parse(url).map_err(|err| {
+            AppError::with_detail(
+                ErrorCode::UrlNotAllowed,
+                format!("invalid URL {url}: {err}"),
+            )
+        })?;
+        validate_url(&parsed, allow)?;
+        let body: String = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(form.iter().copied())
+            .finish();
+        let mut request = self
+            .client
+            .post(parsed.clone())
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(body);
+        if let Some(referer) = referer {
+            request = request.header(REFERER, referer);
         }
-        let mut body = Vec::new();
-        let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk
-                .map_err(|err| AppError::with_detail(ErrorCode::HttpFailed, err.to_string()))?;
-            if body.len() + chunk.len() > max_bytes {
-                return Err(AppError::with_detail(
-                    ErrorCode::DownloadTooLarge,
-                    format!("{url} exceeds the {max_bytes} byte limit"),
-                ));
-            }
-            body.extend_from_slice(&chunk);
+        let response = request.send().await.map_err(|err| {
+            AppError::with_detail(ErrorCode::HttpFailed, format!("{parsed}: {err}"))
+        })?;
+        if response.status().is_redirection() || !response.status().is_success() {
+            return Err(AppError::with_detail(
+                ErrorCode::HttpFailed,
+                format!("{parsed} returned HTTP {}", response.status().as_u16()),
+            ));
         }
-        Ok(body)
+        read_body_limited(response, max_bytes, url).await
     }
 
     /// Streams `url` into `dest`, reporting `(downloaded, total)` progress. `headers` carries
@@ -270,6 +291,35 @@ impl Http {
         on_progress(downloaded, total);
         Ok(downloaded)
     }
+}
+
+async fn read_body_limited(
+    response: reqwest::Response,
+    max_bytes: usize,
+    url: &str,
+) -> AppResult<Vec<u8>> {
+    if let Some(length) = response.content_length() {
+        if length > max_bytes as u64 {
+            return Err(AppError::with_detail(
+                ErrorCode::DownloadTooLarge,
+                format!("{url} is {length} bytes, limit is {max_bytes}"),
+            ));
+        }
+    }
+    let mut body = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk =
+            chunk.map_err(|err| AppError::with_detail(ErrorCode::HttpFailed, err.to_string()))?;
+        if body.len() + chunk.len() > max_bytes {
+            return Err(AppError::with_detail(
+                ErrorCode::DownloadTooLarge,
+                format!("{url} exceeds the {max_bytes} byte limit"),
+            ));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 /// Extra request headers for downloads. AMD's download CDN redirects requests to a
@@ -350,6 +400,24 @@ mod tests {
         assert!(!allow("https://example.com/"));
         assert!(!allow("http://www.nvidia.com/"));
         assert!(!allow("javascript:alert(1)"));
+    }
+
+    #[tokio::test]
+    async fn form_posts_require_https_and_an_allowlisted_host() {
+        let http = Http::new().unwrap();
+        let allow = ["www.catalog.update.microsoft.com"];
+        let form = [("updateIDs", "[]")];
+        for url in [
+            "http://www.catalog.update.microsoft.com/DownloadDialog.aspx",
+            "https://example.com/DownloadDialog.aspx",
+            "not a url",
+        ] {
+            let err = http
+                .post_form_bytes(url, &allow, 1024, &form, None)
+                .await
+                .unwrap_err();
+            assert_eq!(err.code, ErrorCode::UrlNotAllowed, "{url}");
+        }
     }
 
     #[test]

@@ -68,13 +68,14 @@
     "nvidia": "NVIDIA",
     "amd": "AMD",
     "intel": "Intel",
+    "catalog": "Microsoft Update Catalog",
     "winget": "winget"
   },
   "empty": {
     "beforeTitle": "Check for updates",
-    "beforeHint": "Drivyn looks for driver updates from Windows Update, NVIDIA, AMD and Intel, and for program updates via winget.",
+    "beforeHint": "Drivyn looks for driver updates from Windows Update, NVIDIA, AMD, Intel and the Microsoft Update Catalog, and for program updates via winget.",
     "driversTitle": "No driver updates",
-    "driversHint": "Drivyn checked Windows Update and your hardware vendors.",
+    "driversHint": "Drivyn checked Windows Update, your hardware vendors and the Microsoft Update Catalog.",
     "softwareTitle": "No program updates",
     "softwareHint": "Drivyn asked winget for newer versions of your installed programs."
   },
@@ -230,6 +231,8 @@
     "wua_search_failed": "Windows Update could not search for driver updates.",
     "wua_download_failed": "Windows Update could not download the driver.",
     "wua_install_failed": "Windows Update could not install the driver.",
+    "catalog_unavailable": "Could not check devices in the Microsoft Update Catalog.",
+    "catalog_package_invalid": "The driver package from the Microsoft Update Catalog is damaged or does not match this device.",
     "hardware_query_failed": "Could not read the device list of this PC; vendor drivers were not checked.",
     "vendor_unavailable": "Could not check {{source}}.",
     "http_failed": "A network request failed.",
@@ -242,6 +245,7 @@
     "installer_timed_out": "The installer did not finish in time. Close its window and try again.",
     "installer_spawn_failed": "The installer could not be started.",
     "update_not_applied": "The installer finished, but the update was not applied (installed version: {{installed}}, expected: {{available}}).",
+    "driver_install_failed": "Could not install the driver (code {{code}}).",
     "pnputil_failed": "Drivers could not be backed up, so driver updates were skipped.",
     "driver_restore_failed": "Could not restore the drivers from the backup.",
     "restore_point_failed": "A System Restore point could not be created.",
