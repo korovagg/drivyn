@@ -35,4 +35,9 @@ DrivynHistoryExistsUpgrade:
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; Remove the data Drivyn keeps next to the executable (logs, downloads, history and driver
+  ; backups) and the WebView2 profile, so uninstall leaves no files behind.
+  RMDir /r "$INSTDIR"
+  SetShellVarContext current
+  RMDir /r "$LOCALAPPDATA\win.korowin.drivyn"
 !macroend

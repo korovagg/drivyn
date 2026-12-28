@@ -86,6 +86,8 @@ Drivyn keeps its data next to `drivyn.exe` (for the installer: `C:\Program Files
 - `driver-backups\` — the last three driver snapshots, written only by the elevated helper.
 - `history.json` — local update history (last 200 results), written by the elevated helper.
 
+Uninstalling Drivyn removes this folder together with the WebView2 profile in `%LOCALAPPDATA%\win.korowin.drivyn`; the driver backups are deleted with it.
+
 ## Privacy and network endpoints
 
 Drivyn has **no telemetry, no analytics, no crash reporting and no accounts**. It only contacts the endpoints needed for its job:
@@ -126,6 +128,7 @@ Drivyn has been tested on one physical PC: Windows 11 x64 (build 26100, Russian 
 Tested on that machine:
 
 - scans from Windows Update, NVIDIA, AMD, the Intel feed, the Microsoft Update Catalog and winget, including the “up to date” list and search;
+- clean install and silent uninstall (program folder, shortcuts, uninstall entry and WebView2 profile are removed);
 - a program update through winget;
 - a failed winget update while the target program is running;
 - in-app self-update from one release to another;
@@ -135,7 +138,7 @@ Tested on that machine:
 
 Not tested yet:
 
-- clean install, uninstall and Windows 10;
+- Windows 10;
 - installing drivers through Windows Update (no pending driver updates were available);
 - NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
 - installing a Microsoft Update Catalog driver through `pnputil` on real hardware (lookup, `.cab` download, checksum, INF matching and signature checks are covered by unit and live tests);

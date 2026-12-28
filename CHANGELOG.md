@@ -4,6 +4,12 @@ All notable changes to Drivyn are documented in this file. The format follows [K
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+### Fixed
+
+- Uninstalling Drivyn now removes the whole program folder (logs, downloads, driver backups and `history.json`) and the WebView2 profile, so no data is left behind.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added
