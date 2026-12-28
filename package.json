@@ -1,7 +1,7 @@
 {
   "name": "drivyn",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "packageManager": "pnpm@12.31.0",
   "type": "module",
   "description": "Drivyn — a lightweight driver and software updater for Windows.",
