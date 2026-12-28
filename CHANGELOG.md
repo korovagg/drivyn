@@ -4,6 +4,8 @@ All notable changes to Drivyn are documented in this file. The format follows [K
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 - Microsoft Update Catalog driver checks for devices not covered by the vendor adapters (Realtek audio/LAN, Bluetooth adapters, peripherals, Intel LAN/ME/storage and other devices): search by hardware id, applicability check on the update details page (supported hardware ids, AMD64, Windows version), real “Up to date” versions from the catalog.
