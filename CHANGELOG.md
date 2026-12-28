@@ -4,6 +4,18 @@ All notable changes to Drivyn are documented in this file. The format follows [K
 
 ## [Unreleased]
 
+### Fixed
+
+- The tray tooltip, background “updates available” notification and initial tab selection no longer count updates from the ignored list; the tray tooltip updates immediately when an update is ignored or restored.
+- Settings toggle switches respond to clicks on the whole switch, not only on the hidden input.
+- Selecting an update no longer makes the bottom bar grow: the selection badge fits the reserved height of the counters row.
+- Dialog scrollbars stay inside the rounded modal window; the header stays fixed while only the dialog body scrolls.
+
+### Changed
+
+- Redesigned the interface in both themes: layered dark palette (and a matching light theme), pill tabs with animated counters, search with a `Ctrl+F` shortcut badge and handler (physical key, works in Russian and other non-Latin layouts), equal-height table rows with a hover highlight, left accent bar and "Update available" badge, chip-style Ignore button, glassy sticky bottom bar with counts, Log/Diagnostics links and the install action, grouped settings cards with toggle switches and an inline background interval selector, floating auto-hiding toasts for transient messages, responsive header/search on narrow windows, and visible focus rings for keyboard navigation.
+- Polished motion across the app: sliding pill indicator on the tabs, modal open/close animations with backdrop fade, toast enter/exit with an auto-hide progress bar, animated status changes and row reveals in the table, progress-bar shimmer, log drawer slide-in, staggered settings and list items, springy toggle switches and theme segments, search focus micro-interactions, banner entrance and a cross-fade when switching between light and dark themes. All motion is disabled or shortened for users with the reduced-motion preference.
+
 ## [0.4.1] - 2026-12-28
 
 ### Fixed

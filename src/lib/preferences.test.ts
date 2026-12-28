@@ -4,6 +4,7 @@ import {
   addIgnoredUpdate,
   BACKGROUND_INTERVAL_OPTIONS,
   DEFAULT_BACKGROUND_INTERVAL_HOURS,
+  filterIgnoredUpdates,
   ignoredKey,
   isUpdateIgnored,
   normalizeAutoAppUpdates,
@@ -86,5 +87,19 @@ describe("ignored updates", () => {
     expect(once).toEqual([entry]);
     expect(addIgnoredUpdate(once, entry)).toBe(once);
     expect(removeIgnoredUpdate(once, entry)).toEqual([]);
+  });
+
+  it("filters ignored updates out of the active list", () => {
+    const items = [
+      { id: "winget:A", availableVersion: "2.0" },
+      { id: "winget:B", availableVersion: "3.0" },
+      { id: "winget:A", availableVersion: "2.1" },
+    ];
+    const ignored = [{ id: "winget:A", name: "App A", version: "2.0" }];
+    expect(filterIgnoredUpdates(items, ignored)).toEqual([
+      { id: "winget:B", availableVersion: "3.0" },
+      { id: "winget:A", availableVersion: "2.1" },
+    ]);
+    expect(filterIgnoredUpdates(items, [])).toBe(items);
   });
 });

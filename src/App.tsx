@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -12,6 +12,7 @@ import { ItemTable } from "./components/ItemTable";
 import { LogoMark } from "./components/LogoMark";
 import { Modal } from "./components/Modal";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { Toasts, type ToastMessage, type ToastTone } from "./components/Toasts";
 import {
   applyLanguageSetting,
   normalizeLanguageSetting,
@@ -21,6 +22,7 @@ import {
 import { applyThemeSetting, readThemeSetting, type ThemeSetting } from "./theme";
 import { buildDiagnostics } from "./lib/diagnostics";
 import { asAppError } from "./lib/errors";
+import { isFindShortcut } from "./lib/hotkeys";
 import {
   EVENTS,
   checkUpdates,
@@ -49,7 +51,7 @@ import {
 import { notify } from "./lib/notifications";
 import {
   addIgnoredUpdate,
-  isUpdateIgnored,
+  filterIgnoredUpdates,
   loadIgnoredUpdates,
   readAutoAppUpdatesSetting,
   readAutoScanSetting,
@@ -96,7 +98,6 @@ export default function App() {
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
   const [jobRunning, setJobRunning] = useState(false);
   const [jobError, setJobError] = useState<AppError | null>(null);
-  const [jobSummary, setJobSummary] = useState<number | null>(null);
   const [upToDateReveal, setUpToDateReveal] = useState(0);
   const [safety, setSafety] = useState<SafetyReport | null>(null);
   const [rebootNeeded, setRebootNeeded] = useState(false);
@@ -126,16 +127,76 @@ export default function App() {
     readStartMinimizedSetting(),
   );
   const [listenersReady, setListenersReady] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const autoScanStartedRef = useRef(false);
   const autoAppUpdatesRef = useRef(autoAppUpdates);
+  const ignoredUpdatesRef = useRef(ignoredUpdates);
+  const safetyToastKeyRef = useRef<string | null>(null);
+  const toastSeqRef = useRef(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const tabsRef = useRef<HTMLElement>(null);
+  const [tabIndicator, setTabIndicator] = useState<{ left: number; width: number } | null>(null);
   const runScanRef = useRef<() => Promise<void>>(async () => {});
   const backgroundScanRef = useRef(false);
   const logEndRef = useRef<HTMLDivElement | null>(null);
 
+  const pushToast = useCallback((tone: ToastTone, lines: string[]) => {
+    const id = ++toastSeqRef.current;
+    setToasts((previous) => [...previous.slice(-2), { id, tone, lines }]);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((previous) => previous.filter((toast) => toast.id !== id));
+  }, []);
+
   useEffect(() => {
     autoAppUpdatesRef.current = autoAppUpdates;
   }, [autoAppUpdates]);
+
+  useEffect(() => {
+    ignoredUpdatesRef.current = ignoredUpdates;
+  }, [ignoredUpdates]);
+
+  // Ctrl+F focuses the search field (unless a modal dialog is open). The physical key code is
+  // used, so the shortcut works in non-Latin layouts such as Russian.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isFindShortcut(event)) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) {
+        return;
+      }
+      event.preventDefault();
+      const input = searchInputRef.current;
+      if (input && !input.disabled) {
+        input.focus();
+        input.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  // Keep a persistent safety banner only for failures; a successful backup + restore point is a
+  // floating toast that hides itself.
+  useEffect(() => {
+    if (!safety) {
+      return;
+    }
+    if (safety.backupError || safety.restorePointError) {
+      return;
+    }
+    const key = safety.backupDir ?? "";
+    if (safetyToastKeyRef.current !== key) {
+      safetyToastKeyRef.current = key;
+      pushToast("ok", [
+        t("safety.backupDone", { path: safety.backupDir ?? "" }),
+        t("safety.restorePointDone"),
+      ]);
+    }
+    setSafety(null);
+  }, [safety, pushToast, t]);
 
   useEffect(() => {
     void getVersion()
@@ -278,7 +339,6 @@ export default function App() {
       setLogs([]);
       setRowStates({});
       setSelected(new Set());
-      setJobSummary(null);
       setSafety(null);
       setRebootNeeded(false);
       setRebootError(null);
@@ -287,16 +347,14 @@ export default function App() {
     try {
       const result = await checkUpdates();
       setScan(result);
-      const found = result.items.length;
-      void setTrayTooltip(
-        found > 0 ? t("tray.tooltipUpdates", { count: found }) : t("tray.tooltipUpToDate"),
-      ).catch(() => {});
+      const activeItems = filterIgnoredUpdates(result.items, ignoredUpdatesRef.current);
+      const found = activeItems.length;
       if (isBackground && found > 0) {
         void notify(t("app.name"), t("notifications.updatesFound", { count: found }));
       }
       if (!isBackground) {
-        const driverCount = result.items.filter((item) => item.kind === "driver").length;
-        const softwareCount = result.items.length - driverCount;
+        const driverCount = activeItems.filter((item) => item.kind === "driver").length;
+        const softwareCount = activeItems.length - driverCount;
         if (driverCount === 0 && softwareCount > 0) {
           setTab("software");
         } else if (softwareCount === 0 && driverCount > 0) {
@@ -342,15 +400,62 @@ export default function App() {
   }, [autoScan, listenersReady, runScan]);
 
   const items = useMemo(
-    () =>
-      (scan?.items ?? []).filter(
-        (item) => !isUpdateIgnored(ignoredUpdates, item.id, item.availableVersion),
-      ),
+    () => filterIgnoredUpdates(scan?.items ?? [], ignoredUpdates),
     [scan, ignoredUpdates],
   );
+
+  // Keep the tray tooltip in sync with the visible (not ignored) updates, including when the
+  // user ignores or restores an update without running a new scan.
+  useEffect(() => {
+    if (!scan) {
+      return;
+    }
+    const count = items.length;
+    void setTrayTooltip(
+      count > 0 ? t("tray.tooltipUpdates", { count }) : t("tray.tooltipUpToDate"),
+    ).catch(() => {});
+  }, [scan, items, t]);
+
   const upToDateAll = useMemo(() => scan?.upToDate ?? [], [scan]);
   const drivers = useMemo(() => items.filter((item) => item.kind === "driver"), [items]);
   const software = useMemo(() => items.filter((item) => item.kind === "software"), [items]);
+
+  // Slide the active pill behind the selected tab; the indicator width follows the label and
+  // count so it stays aligned when the language or counters change.
+  useLayoutEffect(() => {
+    const nav = tabsRef.current;
+    if (!nav) {
+      return;
+    }
+    const measure = () => {
+      const active = nav.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!active) {
+        setTabIndicator(null);
+        return;
+      }
+      const navRect = nav.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      const next = {
+        left: activeRect.left - navRect.left - nav.clientLeft,
+        width: activeRect.width,
+      };
+      setTabIndicator((previous) =>
+        previous && previous.left === next.left && previous.width === next.width
+          ? previous
+          : next,
+      );
+    };
+    measure();
+    const observer =
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    observer?.observe(nav);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [tab, i18n.language, drivers.length, software.length]);
+
   const driversUpToDate = useMemo(
     () => upToDateAll.filter((item) => item.kind === "driver"),
     [upToDateAll],
@@ -456,7 +561,7 @@ export default function App() {
     }
     setJobRunning(true);
     setJobError(null);
-    setJobSummary(null);
+    safetyToastKeyRef.current = null;
     setSafety(null);
     setRebootNeeded(false);
     setRebootError(null);
@@ -505,7 +610,7 @@ export default function App() {
             upToDate: [...moved, ...previous.upToDate],
           };
         });
-        setJobSummary(doneIds.size);
+        pushToast("ok", [t("status.updatedDone", { count: doneIds.size })]);
         setUpToDateReveal((value) => value + 1);
       }
       setSelected((previous) => {
@@ -539,7 +644,7 @@ export default function App() {
       setJobRunning(false);
     }
     },
-    [selectedIds, jobRunning, scanning],
+    [selectedIds, jobRunning, scanning, pushToast, t],
   );
 
   const onRetry = useCallback(
@@ -642,12 +747,11 @@ export default function App() {
     });
     try {
       await copyToClipboard(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      pushToast("ok", [t("log.copied")]);
     } catch (error) {
       setJobError(asAppError(error));
     }
-  }, [appVersion, languageSetting, logs]);
+  }, [appVersion, languageSetting, logs, pushToast, t]);
 
   const onReboot = useCallback(async () => {
     setRebootError(null);
@@ -670,7 +774,7 @@ export default function App() {
 
   const onTheme = useCallback((value: ThemeSetting) => {
     setThemeSetting(value);
-    applyThemeSetting(value);
+    applyThemeSetting(value, true);
   }, []);
 
   const onCloseSettings = useCallback(() => setSettingsOpen(false), []);
@@ -698,12 +802,19 @@ export default function App() {
     })();
   }, [update.status, update.version, t]);
 
+  const dismissUpdate = updater.dismiss;
+  useEffect(() => {
+    if (update.status === "upToDate" && update.manual) {
+      pushToast("ok", [t("updater.upToDate")]);
+      dismissUpdate();
+    }
+  }, [update.status, update.manual, pushToast, t, dismissUpdate]);
+
   const showUpdateBanner =
     update.status === "available" ||
     update.status === "downloading" ||
     update.status === "installing" ||
     (update.status === "error" && update.manual === true);
-  const showUpdateInfo = update.status === "upToDate" && update.manual === true;
   const updateBusy =
     update.status === "checking" || update.status === "downloading" || update.status === "installing";
 
@@ -887,13 +998,6 @@ export default function App() {
           </div>
         ) : null}
 
-        {showUpdateInfo ? (
-          <div className="banner banner-ok" role="status">
-            <div className="banner-text">{t("updater.upToDate")}</div>
-            <DismissButton onClick={updater.dismiss} />
-          </div>
-        ) : null}
-
         {rebootNeeded ? (
           <div className="banner banner-warn" role="alert">
             <div className="banner-text">
@@ -917,10 +1021,10 @@ export default function App() {
           </div>
         ) : null}
 
-        {safety ? (
+        {safety && (safety.backupError || safety.restorePointError) ? (
           <div
-            className={`banner ${safety.backupError ? "banner-bad" : "banner-ok"}`}
-            role="status"
+            className={`banner ${safety.backupError ? "banner-bad" : "banner-warn"}`}
+            role="alert"
           >
             <div className="banner-text">
               {safety.backupError ? (
@@ -930,25 +1034,18 @@ export default function App() {
               ) : (
                 <span>{t("safety.backupDone", { path: safety.backupDir ?? "" })}</span>
               )}
-              <span
-                className={safety.restorePointError ? "safety-warn" : undefined}
-                title={safety.restorePointError?.detail}
-              >
-                {safety.restorePointError
-                  ? t("safety.restorePointFailed")
-                  : t("safety.restorePointDone")}
-              </span>
+              {!safety.backupError ? (
+                <span
+                  className={safety.restorePointError ? "safety-warn" : undefined}
+                  title={safety.restorePointError?.detail}
+                >
+                  {safety.restorePointError
+                    ? t("safety.restorePointFailed")
+                    : t("safety.restorePointDone")}
+                </span>
+              ) : null}
             </div>
             <DismissButton onClick={() => setSafety(null)} />
-          </div>
-        ) : null}
-
-        {jobSummary ? (
-          <div className="banner banner-ok" role="status">
-            <div className="banner-text">
-              <span>{t("status.updatedDone", { count: jobSummary })}</span>
-            </div>
-            <DismissButton onClick={() => setJobSummary(null)} />
           </div>
         ) : null}
 
@@ -999,7 +1096,17 @@ export default function App() {
       </div>
 
       <div className="tabsbar">
-        <nav className="tabs" role="tablist" aria-label={t("app.name")}>
+        <nav className="tabs" role="tablist" aria-label={t("app.name")} ref={tabsRef}>
+          {tabIndicator && tabIndicator.width > 0 ? (
+            <span
+              className="tab-indicator"
+              aria-hidden="true"
+              style={{
+                width: tabIndicator.width,
+                transform: `translateX(${tabIndicator.left}px)`,
+              }}
+            />
+          ) : null}
           <button
             type="button"
             role="tab"
@@ -1010,7 +1117,9 @@ export default function App() {
             onClick={() => setTab("drivers")}
           >
             {t("tabs.drivers")}
-            <span className="tab-count">{drivers.length}</span>
+            <span className="tab-count" key={drivers.length}>
+              {drivers.length}
+            </span>
           </button>
           <button
             type="button"
@@ -1022,7 +1131,9 @@ export default function App() {
             onClick={() => setTab("software")}
           >
             {t("tabs.software")}
-            <span className="tab-count">{software.length}</span>
+            <span className="tab-count" key={software.length}>
+              {software.length}
+            </span>
           </button>
         </nav>
         <div className="search" role="search">
@@ -1042,6 +1153,7 @@ export default function App() {
             <path d="m20 20-3.5-3.5" />
           </svg>
           <input
+            ref={searchInputRef}
             type="search"
             className="search-input"
             placeholder={t("search.placeholder")}
@@ -1050,6 +1162,11 @@ export default function App() {
             disabled={!scan || scanning}
             onChange={(event) => setQuery(event.target.value)}
           />
+          {!query ? (
+            <kbd className="search-kbd" aria-hidden="true">
+              Ctrl+F
+            </kbd>
+          ) : null}
           {query ? (
             <button
               type="button"
@@ -1070,8 +1187,8 @@ export default function App() {
         role="tabpanel"
         aria-labelledby={tab === "drivers" ? "tab-drivers" : "tab-software"}
       >
-        {scanning ? (
-          <div className="state-card">
+        {scanning && !scan ? (
+          <div className="state-card state-card-scanning">
             <div className="spinner" aria-hidden="true" />
             <div className="state-title">{t("status.scanning")}</div>
             <ul className="scanning-list">
@@ -1088,109 +1205,81 @@ export default function App() {
             <div className="state-title">{t("empty.beforeTitle")}</div>
             <p className="state-hint">{t("empty.beforeHint")}</p>
           </div>
-        ) : filteredVisible.length > 0 || filteredUpToDate.length > 0 ? (
-          <ItemTable
-            items={filteredVisible}
-            upToDate={filteredUpToDate}
-            selected={selected}
-            rowStates={rowStates}
-            busy={busy}
-            revealUpToDate={upToDateReveal}
-            onToggle={toggle}
-            onToggleAll={toggleAll}
-            onOpenDetails={onOpen}
-            onIgnore={onIgnore}
-            onRetry={onRetry}
-          />
-        ) : normalizedQuery ? (
-          <div className="state-card">
-            <div className="state-icon" aria-hidden="true">
-              ⌕
-            </div>
-            <div className="state-title">{t("search.noResults")}</div>
-            <p className="state-hint">{t("search.noResultsHint")}</p>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuery("")}>
-              {t("search.clear")}
-            </button>
-          </div>
         ) : (
-          <div className="state-card">
-            <div className="state-icon state-icon-good" aria-hidden="true">
-              ✓
-            </div>
-            <div className="state-title">
-              {tab === "drivers" ? t("empty.driversTitle") : t("empty.softwareTitle")}
-            </div>
-            <p className="state-hint">
-              {tab === "drivers" ? t("empty.driversHint") : t("empty.softwareHint")}
-            </p>
-          </div>
+          <>
+            {scanning ? (
+              <div className="scan-strip" role="status" aria-live="polite">
+                <span className="spinner spinner-sm" aria-hidden="true" />
+                <span className="scan-strip-text">
+                  {scanningSources.length > 0
+                    ? scanningSources
+                        .map((source) =>
+                          t("scan.checkingSource", { source: t(`sources.${source}`) }),
+                        )
+                        .join(" · ")
+                    : t("status.scanning")}
+                </span>
+              </div>
+            ) : null}
+            {filteredVisible.length > 0 || filteredUpToDate.length > 0 ? (
+              <ItemTable
+                items={filteredVisible}
+                upToDate={filteredUpToDate}
+                selected={selected}
+                rowStates={rowStates}
+                busy={busy}
+                revealUpToDate={upToDateReveal}
+                onToggle={toggle}
+                onToggleAll={toggleAll}
+                onOpenDetails={onOpen}
+                onIgnore={onIgnore}
+                onRetry={onRetry}
+              />
+            ) : normalizedQuery ? (
+              <div className="state-card">
+                <div className="state-icon" aria-hidden="true">
+                  ⌕
+                </div>
+                <div className="state-title">{t("search.noResults")}</div>
+                <p className="state-hint">{t("search.noResultsHint")}</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setQuery("")}
+                >
+                  {t("search.clear")}
+                </button>
+              </div>
+            ) : (
+              <div className="state-card">
+                <div className="state-icon state-icon-good" aria-hidden="true">
+                  ✓
+                </div>
+                <div className="state-title">
+                  {tab === "drivers" ? t("empty.driversTitle") : t("empty.softwareTitle")}
+                </div>
+                <p className="state-hint">
+                  {tab === "drivers" ? t("empty.driversHint") : t("empty.softwareHint")}
+                </p>
+              </div>
+            )}
+          </>
         )}
       </main>
 
-      <div className="actionbar">
-        <div className="actionbar-info">
-          {scan ? <span>{t("status.found", { count: items.length })}</span> : null}
-          {upToDateAll.length > 0 ? (
-            <span>{t("status.upToDate", { count: upToDateAll.length })}</span>
-          ) : null}
-          {selectedIds.length > 0 ? (
-            <span className="selected-count">
-              {t("status.selected", { count: selectedIds.length })}
+      {logOpen ? (
+        <section className="logdrawer" aria-label={t("log.title")}>
+          <div className="logdrawer-head">
+            <span className="logdrawer-title">
+              {t("log.title")}
+              {logs.length > 0 ? ` (${logs.length})` : ""}
             </span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => void runInstall()}
-          disabled={selectedIds.length === 0 || busy}
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 3v12" />
-            <path d="m7 10 5 5 5-5" />
-            <path d="M4 21h16" />
-          </svg>
-          {jobRunning
-            ? t("actions.installing")
-            : selectedIds.length > 0
-              ? t("actions.installCount", { count: selectedIds.length })
-              : t("actions.install")}
-        </button>
-      </div>
-
-      <section className="logdrawer">
-        <div className="logdrawer-head">
-          <button
-            type="button"
-            className="link-btn"
-            onClick={() => setLogOpen((open) => !open)}
-            aria-expanded={logOpen}
-            aria-controls="log-panel"
-          >
-            {logOpen ? t("log.hide") : t("log.show")}
-            {logs.length > 0 ? ` (${logs.length})` : ""}
-          </button>
-          <div className="logdrawer-actions">
-            <button type="button" className="link-btn" onClick={() => void onCopyDiagnostics()}>
-              {copied ? t("log.copied") : t("log.copyDiagnostics")}
-            </button>
-            <button type="button" className="link-btn" onClick={onOpenLogsFolder}>
-              {t("log.openFolder")}
-            </button>
+            <div className="logdrawer-actions">
+              <button type="button" className="link-btn" onClick={onOpenLogsFolder}>
+                {t("log.openFolder")}
+              </button>
+            </div>
           </div>
-        </div>
-        {logOpen ? (
           <div className="logpanel" id="log-panel" role="log" aria-live="polite">
             {logs.length === 0 ? (
               <div className="muted">{t("log.empty")}</div>
@@ -1203,29 +1292,123 @@ export default function App() {
             )}
             <div ref={logEndRef} />
           </div>
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
-      <footer className="footer">
-        <div className="footer-left">
-          <span className="footer-version">
-            {appVersion ? t("footer.version", { version: appVersion }) : ""}
-          </span>
-          <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
-            {t("footer.about")}
-          </button>
-        </div>
-        <div className="footer-right">
+      <div className="bottombar">
+        <div className="actionbar">
+          <div className="actionbar-left">
+            <div className="actionbar-info">
+              {scan ? <span>{t("status.found", { count: items.length })}</span> : null}
+              {upToDateAll.length > 0 ? (
+                <span>{t("status.upToDate", { count: upToDateAll.length })}</span>
+              ) : null}
+              {selectedIds.length > 0 ? (
+                <span className="selected-count" key={selectedIds.length}>
+                  {t("status.selected", { count: selectedIds.length })}
+                </span>
+              ) : null}
+            </div>
+            <div className="actionbar-links">
+              <button
+                type="button"
+                className="bar-link"
+                onClick={() => setLogOpen((open) => !open)}
+                aria-expanded={logOpen}
+                aria-controls={logOpen ? "log-panel" : undefined}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <path d="M14 2v6h6" />
+                  <path d="M8 13h8" />
+                  <path d="M8 17h5" />
+                </svg>
+                {t("log.title")}
+              </button>
+              <button
+                type="button"
+                className="bar-link"
+                onClick={() => void onCopyDiagnostics()}
+                title={t("log.copyDiagnostics")}
+                aria-label={t("log.copyDiagnostics")}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="14"
+                  height="14"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+                </svg>
+                {t("actions.diagnostics")}
+              </button>
+            </div>
+          </div>
           <button
             type="button"
-            className="link-btn"
-            onClick={() => void updater.checkForUpdates(true)}
-            disabled={updateBusy}
+            className="btn btn-primary"
+            onClick={() => void runInstall()}
+            disabled={selectedIds.length === 0 || busy}
           >
-            {update.status === "checking" ? t("updater.checking") : t("footer.checkAppUpdates")}
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3v12" />
+              <path d="m7 10 5 5 5-5" />
+              <path d="M4 21h16" />
+            </svg>
+            {jobRunning
+              ? t("actions.installing")
+              : selectedIds.length > 0
+                ? t("actions.installCount", { count: selectedIds.length })
+                : t("actions.install")}
           </button>
         </div>
-      </footer>
+
+        <footer className="footer">
+          <div className="footer-left">
+            <span className="footer-version">
+              {appVersion ? t("footer.version", { version: appVersion }) : ""}
+            </span>
+            <button type="button" className="link-btn" onClick={() => setAboutOpen(true)}>
+              {t("footer.about")}
+            </button>
+          </div>
+          <div className="footer-right">
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => void updater.checkForUpdates(true)}
+              disabled={updateBusy}
+            >
+              {update.status === "checking" ? t("updater.checking") : t("footer.checkAppUpdates")}
+            </button>
+          </div>
+        </footer>
+      </div>
 
       <SettingsDialog
         open={settingsOpen}
@@ -1268,6 +1451,7 @@ export default function App() {
           <pre className="error-details-text update-notes-text">{update.notes}</pre>
         </Modal>
       ) : null}
+      <Toasts toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

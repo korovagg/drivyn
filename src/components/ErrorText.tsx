@@ -86,7 +86,9 @@ export function ErrorText({ error, extraParams, showDetail = false }: ErrorTextP
                     ✕
                   </button>
                 </div>
-                <pre className="error-details-text">{error.detail}</pre>
+                <div className="modal-body">
+                  <pre className="error-details-text">{error.detail}</pre>
+                </div>
               </div>
             </div>,
             document.body,

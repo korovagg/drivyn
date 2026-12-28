@@ -190,6 +190,17 @@ export function isUpdateIgnored(
   return list.some((entry) => ignoredKey(entry.id, entry.version) === key);
 }
 
+/** Updates that are still actionable: everything except user-ignored items. */
+export function filterIgnoredUpdates<T extends { id: string; availableVersion: string }>(
+  items: T[],
+  ignored: IgnoredUpdate[],
+): T[] {
+  if (ignored.length === 0) {
+    return items;
+  }
+  return items.filter((item) => !isUpdateIgnored(ignored, item.id, item.availableVersion));
+}
+
 /** Adds an update to the ignored list (no-op when it is already there). */
 export function addIgnoredUpdate(list: IgnoredUpdate[], entry: IgnoredUpdate): IgnoredUpdate[] {
   if (isUpdateIgnored(list, entry.id, entry.version)) {

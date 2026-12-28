@@ -5,6 +5,7 @@ import { ErrorText } from "./ErrorText";
 import { Modal } from "./Modal";
 import { asAppError } from "../lib/errors";
 import { formatBackupName, formatBytes } from "../lib/format";
+import { usePresence } from "../lib/usePresence";
 import {
   listDriverBackups,
   openDataFolder,
@@ -30,6 +31,7 @@ export function BackupsDialog({ open, busy, onClose }: BackupsDialogProps) {
   const [restoring, setRestoring] = useState<string | null>(null);
   const [restored, setRestored] = useState<string | null>(null);
   const restoreDisabled = busy || restoring !== null;
+  const { mounted, closing } = usePresence(open);
 
   const refresh = useCallback(async () => {
     try {
@@ -51,7 +53,7 @@ export function BackupsDialog({ open, busy, onClose }: BackupsDialogProps) {
     void refresh();
   }, [open, refresh]);
 
-  if (!open) {
+  if (!mounted) {
     return null;
   }
 
@@ -79,7 +81,13 @@ export function BackupsDialog({ open, busy, onClose }: BackupsDialogProps) {
   };
 
   return (
-    <Modal titleId="backups-title" title={t("backups.title")} onClose={onClose} className="backups-modal">
+    <Modal
+      titleId="backups-title"
+      title={t("backups.title")}
+      onClose={onClose}
+      closing={closing}
+      className="backups-modal"
+    >
       <p className="modal-hint">{t("backups.hint")}</p>
       {restored ? (
         <div className="modal-note" role="status">

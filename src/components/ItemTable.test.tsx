@@ -198,6 +198,18 @@ describe("ItemTable", () => {
     expect(screen.getByText("Queued")).toBeInTheDocument();
   });
 
+  it("shows an update-available badge and a chip ignore button before installation", () => {
+    renderTable();
+    const badges = screen.getAllByText("Update available");
+    expect(badges).toHaveLength(2);
+    for (const badge of badges) {
+      expect(badge).toHaveClass("pill", "pill-update");
+    }
+    for (const button of screen.getAllByRole("button", { name: "Ignore" })) {
+      expect(button).toHaveClass("chip-btn");
+    }
+  });
+
   it("renders catalog-sourced updates and up-to-date devices", () => {
     const catalogUpdate: UpdateItem = {
       id: "catalog:ven_10ec&dev_8168",

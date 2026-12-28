@@ -34,7 +34,7 @@ function StatusCell({
 }) {
   const { t } = useTranslation();
   if (!state || (!state.phase && !state.result)) {
-    return <span className="muted">—</span>;
+    return <span className="pill pill-update">{t("table.availableUpdate")}</span>;
   }
   if (state.result === "done") {
     return <span className="pill pill-good">✓ {t("install.phase.done")}</span>;
@@ -150,8 +150,11 @@ function SectionToggle({
 }) {
   return (
     <button type="button" className="section-toggle" aria-expanded={open} onClick={onToggle}>
-      <span className="section-chevron" aria-hidden="true">
-        {open ? "▾" : "▸"}
+      <span
+        className={open ? "section-chevron section-chevron-open" : "section-chevron"}
+        aria-hidden="true"
+      >
+        ▸
       </span>
       {label}
     </button>
@@ -305,7 +308,7 @@ export function ItemTable({
                         ) : null}
                         <button
                           type="button"
-                          className="link-btn"
+                          className="chip-btn"
                           disabled={busy}
                           onClick={() => onIgnore(item)}
                         >
@@ -326,6 +329,7 @@ export function ItemTable({
                     </td>
                     <td className="col-status">
                       <StatusCell
+                        key={`${rowStates[item.id]?.result ?? ""}:${rowStates[item.id]?.phase ?? ""}`}
                         state={rowStates[item.id]}
                         id={item.id}
                         busy={busy}

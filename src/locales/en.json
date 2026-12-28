@@ -19,6 +19,7 @@
     "retry": "Retry",
     "ignore": "Ignore",
     "cancel": "Cancel",
+    "diagnostics": "Diagnostics",
     "openReleases": "Open releases page"
   },
   "tabs": {
@@ -41,6 +42,7 @@
     "selectAll": "Select all updates in this tab",
     "selectItem": "Select {{name}}",
     "unknown": "Unknown",
+    "availableUpdate": "Update available",
     "upToDate": "Up to date",
     "upToDateSection": "Up to date · {{count}}",
     "updatesSection": "Updates · {{count}}",
@@ -118,6 +120,7 @@
     "whatsNewTitle": "What's new in Drivyn {{version}}"
   },
   "log": {
+    "title": "Log",
     "show": "Show log",
     "hide": "Hide log",
     "empty": "Nothing logged yet.",
@@ -153,6 +156,8 @@
     "open": "Settings",
     "title": "Settings",
     "close": "Close",
+    "groupAppearance": "Appearance",
+    "groupUpdates": "Updates and startup",
     "theme": "Theme",
     "themeSystem": "System",
     "themeLight": "Light",

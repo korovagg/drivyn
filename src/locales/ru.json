@@ -19,6 +19,7 @@
     "retry": "Повторить",
     "ignore": "Игнорировать",
     "cancel": "Отмена",
+    "diagnostics": "Диагностика",
     "openReleases": "Открыть страницу релизов"
   },
   "tabs": {
@@ -41,6 +42,7 @@
     "selectAll": "Выбрать все обновления на этой вкладке",
     "selectItem": "Выбрать {{name}}",
     "unknown": "Неизвестно",
+    "availableUpdate": "Доступно обновление",
     "upToDate": "Актуально",
     "upToDateSection": "Уже актуально · {{count}}",
     "updatesSection": "Обновления · {{count}}",
@@ -118,6 +120,7 @@
     "whatsNewTitle": "Что нового в Drivyn {{version}}"
   },
   "log": {
+    "title": "Журнал",
     "show": "Показать журнал",
     "hide": "Скрыть журнал",
     "empty": "Журнал пока пуст.",
@@ -153,6 +156,8 @@
     "open": "Настройки",
     "title": "Настройки",
     "close": "Закрыть",
+    "groupAppearance": "Внешний вид",
+    "groupUpdates": "Обновления и запуск",
     "theme": "Тема",
     "themeSystem": "Системная",
     "themeLight": "Светлая",
