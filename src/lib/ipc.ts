@@ -6,16 +6,18 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 export type ItemKind = "driver" | "software";
 export type Source = "windows_update" | "nvidia" | "amd" | "intel" | "catalog" | "winget";
-export type ItemStatus = "done" | "failed" | "skipped";
+export type ItemStatus = "done" | "failed" | "skipped" | "cancelled";
 export type JobPhase =
   | "queued"
   | "preparing"
   | "downloading"
   | "verifying"
   | "installing"
+  | "paused"
   | "done"
   | "failed"
-  | "skipped";
+  | "skipped"
+  | "cancelled";
 export type ScanState = "started" | "finished" | "failed";
 
 export interface AppError {
@@ -36,6 +38,7 @@ export interface UpdateItem {
   source: Source;
   category: string;
   name: string;
+  publisher?: string | null;
   installedVersion: string | null;
   availableVersion: string;
   releaseDate: string | null;
@@ -66,6 +69,8 @@ export interface ScanResult {
   upToDate: UpToDateItem[];
   sourceErrors: SourceError[];
   hardwareError: AppError | null;
+  /** True when the user cancelled the scan and the lists are partial. */
+  cancelled?: boolean;
 }
 
 export interface ItemResult {
@@ -119,6 +124,17 @@ export interface BackupInfo {
   sizeBytes: number;
 }
 
+export interface BackupDriver {
+  /** Relative path of the `.inf` inside the snapshot. */
+  inf: string;
+  name: string;
+  provider: string | null;
+  version: string | null;
+  date: string | null;
+  class: string | null;
+  hardwareIds: string[];
+}
+
 export interface HistoryEntry {
   timestamp: string;
   itemId: string;
@@ -131,6 +147,12 @@ export interface HistoryEntry {
   errorCode?: string | null;
 }
 
+export interface UpdateNotificationItem {
+  id: string;
+  name: string;
+  version: string;
+}
+
 export const EVENTS = {
   scanProgress: "scan-progress",
   jobProgress: "job-progress",
@@ -139,14 +161,27 @@ export const EVENTS = {
   logLine: "log-line",
   trayCheck: "tray-check",
   backgroundCheck: "background-check",
+  notificationAction: "notification-action",
 } as const;
 
 export function checkUpdates(kind?: ItemKind): Promise<ScanResult> {
   return invoke<ScanResult>("check_updates", { kind: kind ?? null });
 }
 
+export function cancelScan(): Promise<void> {
+  return invoke<void>("cancel_scan");
+}
+
 export function installItems(ids: string[]): Promise<InstallSummary> {
   return invoke<InstallSummary>("install_items", { ids });
+}
+
+export function cancelJob(): Promise<void> {
+  return invoke<void>("cancel_job");
+}
+
+export function setJobPaused(paused: boolean): Promise<void> {
+  return invoke<void>("set_job_paused", { paused });
 }
 
 export function rebootNow(): Promise<void> {
@@ -157,12 +192,24 @@ export function openUrl(url: string): Promise<void> {
   return invoke<void>("open_url", { url });
 }
 
+export function openExternalUrl(url: string): Promise<void> {
+  return invoke<void>("open_external_url", { url });
+}
+
+export function openSystemProtection(): Promise<void> {
+  return invoke<void>("open_system_protection");
+}
+
 export function listDriverBackups(): Promise<BackupInfo[]> {
   return invoke<BackupInfo[]>("list_driver_backups");
 }
 
-export function restoreDriverBackup(name: string): Promise<void> {
-  return invoke<void>("restore_driver_backup", { name });
+export function listBackupDrivers(name: string): Promise<BackupDriver[]> {
+  return invoke<BackupDriver[]>("list_driver_backup_drivers", { name });
+}
+
+export function restoreDriverBackup(name: string, inf?: string | null): Promise<void> {
+  return invoke<void>("restore_driver_backup", { name, inf: inf ?? null });
 }
 
 export function openDataFolder(folder: DataFolder): Promise<void> {
@@ -177,17 +224,13 @@ export function copyToClipboard(text: string): Promise<void> {
   return invoke<void>("copy_to_clipboard", { text });
 }
 
-export interface BackgroundPrefsPayload {
-  language: string;
-  autoScan: boolean;
-  autoAppUpdates: boolean;
-  backgroundChecks: boolean;
-  backgroundIntervalHours: number;
-  ignored: Array<{ id: string; version: string }>;
+/** Lets the Rust background worker decide whether a notification is due (new set or 24h). */
+export function notifyUpdates(items: UpdateNotificationItem[]): Promise<boolean> {
+  return invoke<boolean>("notify_updates", { items });
 }
 
-export function syncBackgroundPrefs(prefs: BackgroundPrefsPayload): Promise<void> {
-  return invoke<void>("sync_background_prefs", { prefs });
+export function takePendingNotificationAction(): Promise<string | null> {
+  return invoke<string | null>("take_pending_notification_action");
 }
 
 export function setUpdateCount(count: number): Promise<void> {

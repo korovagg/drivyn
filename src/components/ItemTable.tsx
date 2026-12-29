@@ -42,6 +42,9 @@ function StatusCell({
   if (state.result === "skipped") {
     return <span className="pill pill-muted">{t("install.phase.skipped")}</span>;
   }
+  if (state.result === "cancelled") {
+    return <span className="pill pill-muted">{t("install.phase.cancelled")}</span>;
+  }
   if (state.result === "failed") {
     return (
       <div className="status-failed">
@@ -84,7 +87,9 @@ function StatusCell({
     label = t("install.vendorInstallerLaunched", { vendor: state.messageParam ?? "" });
   }
   const percent = typeof state.percent === "number" ? state.percent : null;
-  const showBar = phase === "downloading" && percent != null;
+  const showBar =
+    percent != null &&
+    (phase === "downloading" || phase === "verifying" || phase === "installing");
   return (
     <div className="status-progress">
       <span className={phase === "queued" ? "status-label status-queued" : "status-label"}>
@@ -292,6 +297,11 @@ export function ItemTable({
                           {t(`sources.${item.source}`)}
                         </span>
                         <span className="meta-text">{categoryLabel}</span>
+                        {item.publisher ? (
+                          <span className="meta-text meta-publisher" title={item.publisher}>
+                            {item.publisher}
+                          </span>
+                        ) : null}
                         {item.sizeBytes != null ? (
                           <span className="meta-text">
                             {formatBytes(item.sizeBytes, locale)}

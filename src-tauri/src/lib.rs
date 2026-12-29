@@ -6,19 +6,22 @@
 //! All testable logic lives in the `drivyn-core` crate.
 
 mod background;
+mod cli;
 pub mod commands;
 mod elevated;
 mod tray;
 mod window;
 
 pub use drivyn_core::{
-    autostart, backups, catalog, clipboard, decode, devices, errors, hardware, helper, history,
-    http, install, job, log, model, paths, reboot, safety, state, vendors, version, winget, wua,
+    auto_update, autostart, backups, catalog, clipboard, decode, devices, errors, hardware, helper,
+    history, http, install, job, log, model, notifications, paths, reboot, safety, settings, state,
+    vendors, version, winget, wua,
 };
 
 use std::sync::atomic::Ordering;
 
 use tauri::Manager;
+use tauri_plugin_notification::NotificationExt;
 
 use crate::http::Http;
 use crate::state::AppState;
@@ -42,6 +45,10 @@ pub fn run() {
     let _log_guard = log::init();
     tracing::info!("Drivyn {} starting", env!("CARGO_PKG_VERSION"));
 
+    if let Some(code) = cli::try_run(&args) {
+        std::process::exit(code);
+    }
+
     let http = match Http::new() {
         Ok(http) => http,
         Err(err) => {
@@ -61,24 +68,46 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(AppState::new(http))
         .manage(tray::BackgroundChecks::default())
+        .manage(elevated::HelperControlState::default())
         .setup(move |app| {
-            let prefs = background::load_prefs();
+            let settings_now = settings::load(&paths::data_dir());
+            let language = settings_now.effective_language();
             {
                 let checks = app.state::<tray::BackgroundChecks>();
                 checks
                     .enabled
-                    .store(prefs.background_checks, Ordering::SeqCst);
+                    .store(settings_now.background_checks, Ordering::SeqCst);
                 checks.interval_secs.store(
-                    u64::from(prefs.background_interval_hours) * 3600,
+                    u64::from(settings_now.background_interval_hours) * 3600,
                     Ordering::SeqCst,
                 );
             }
-            tray::setup(app, &prefs.language)?;
-            app.manage(background::BackgroundState::new(prefs.clone()));
+            tray::setup(app, &language)?;
+            app.manage(background::BackgroundState::new(settings_now.clone()));
+
+            // Clicking a toast brings up the window; `kind` tells the UI whether to open the
+            // "What's new" dialog for an app update.
+            let handle = app.handle().clone();
+            let _ = app.notification().on_action(move |action| {
+                if action.action_id() != "tap" {
+                    return;
+                }
+                let kind = action
+                    .notification()
+                    .and_then(|notification| notification.extra().get("kind"))
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("updates")
+                    .to_string();
+                background::handle_notification_action(&handle, &kind);
+            });
+
             tray::spawn_background_timer(app.handle().clone());
             autostart::refresh_if_enabled();
+            // Best-effort cleanup of downloads left over from a crashed job (the elevated helper
+            // repeats this before every install, where it has write access for sure).
+            let _ = install::cleanup_downloads_dir(&paths::downloads_dir());
             if start_minimized {
-                background::spawn_startup_checks(app.handle().clone(), &prefs);
+                background::spawn_startup_checks(app.handle().clone(), &settings_now);
             } else {
                 window::show_main_window(app.handle());
             }
@@ -106,16 +135,25 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::check_updates,
             commands::install_items,
+            commands::cancel_scan,
+            commands::cancel_job,
+            commands::set_job_paused,
             commands::reboot_now,
             commands::open_url,
+            commands::open_external_url,
+            commands::open_system_protection,
             commands::list_driver_backups,
+            commands::list_driver_backup_drivers,
             commands::restore_driver_backup,
             commands::open_data_folder,
             commands::get_history,
             commands::copy_to_clipboard,
             commands::get_last_scan,
             commands::take_pending_check,
-            commands::sync_background_prefs,
+            commands::take_pending_notification_action,
+            commands::notify_updates,
+            commands::get_settings,
+            commands::save_settings,
             commands::set_update_count,
             commands::get_autostart,
             commands::set_autostart

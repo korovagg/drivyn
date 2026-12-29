@@ -18,17 +18,20 @@
 ## Features
 
 - **Small native app** — Rust + Tauri 2, uses the WebView2 runtime that ships with Windows.
-- **Drivers** — Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth) and the Microsoft Update Catalog (Realtek audio/LAN, Bluetooth adapters, peripherals, Intel LAN/storage and other devices not covered by a vendor source).
-- **Programs** — everything `winget` can upgrade, including per-user packages (updated without elevation).
+- **Drivers** — Windows Update (WUA API), NVIDIA (GeForce / RTX), AMD (Radeon and chipset), Intel (graphics, Wi-Fi, Bluetooth) and the Microsoft Update Catalog (Realtek audio/LAN, Bluetooth adapters, peripherals, Intel LAN/storage and other devices not covered by a vendor source). Each source can be turned off in Settings; independent sources are checked in parallel.
+- **Programs** — everything `winget` can upgrade, including per-user packages (updated without elevation), with publisher, release date and release-notes links from `winget show`.
 - **Clear lists** — collapsible “Updates” and “Up to date” sections, search, sortable columns, and the update date for current drivers and programs.
-- **Background checks** — checks on startup (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates. Closing the window keeps Drivyn in the notification area; background checks notify you when updates are found.
+- **Background checks** — checks on startup (can be turned off in Settings) and periodically in the background with a selectable interval (1/3/6/12/24 hours; tray icon), including Drivyn's own updates. Closing the window keeps Drivyn in the notification area. Notifications are deduplicated (new updates or one daily reminder), list up to three update names, and clicking one opens Drivyn (or “What's new” for a Drivyn update). Background checks run while Drivyn is running in the notification area; enable autostart with minimized start to keep them running.
+- **Automatic program updates (opt-in)** — optionally install winget program updates automatically after a check, either all programs or only the selected ones (ignored updates are always skipped). Drivers are never installed automatically. Programs installed for all users still ask for administrator approval; in tray-only mode user-scope programs update silently and machine-wide ones wait for you.
+- **Control** — cancel a running check, cancel an installation (a download stops immediately; the current installer finishes and the rest are cancelled) and pause/resume downloads and queued items.
 - **Autostart** — start with Windows, optionally minimized to the tray.
 - **Least privilege** — the UI runs without administrator rights; a UAC prompt appears only for privileged actions (installing updates, restoring a driver backup, restarting).
-- **Safety** — driver export with `pnputil`, a best-effort System Restore point, SHA-1 (when published) and Authenticode checks before a vendor installer runs, downloads only from allowlisted vendor hosts, and a restart banner when Windows needs a restart.
-- **After the update** — completed updates move to “Up to date” with a summary and a date; retry a failed item, ignore an update version (manageable in Settings), restore drivers from a backup, review the local update history, and copy diagnostics for a bug report.
+- **Safety** — driver export with `pnputil`, a best-effort System Restore point (with a direct link to Windows System Protection when it fails), SHA-1 (when published) and Authenticode checks before a vendor installer runs, downloads only from allowlisted vendor hosts, a free-space check before downloads, cleanup of leftover downloads, and a restart banner when Windows needs a restart. The number of kept driver snapshots is configurable (1/3/5/10; 3 by default).
+- **After the update** — completed updates move to “Up to date” with a summary and a date; retry a failed item, ignore an update version (manageable in Settings), restore all drivers or one driver package from a backup, review the local update history, and copy diagnostics for a bug report.
 - **About window** — version, project links and developer contacts.
-- **Settings** — theme (System / Light / Dark), language (Auto / English / Русский), startup and background checks (with interval), automatic Drivyn update checks, autostart/start minimized, and ignored updates — stored locally (autostart lives in the current user's Windows Run key).
-- **Languages** — English and Russian UI; the default “Auto” follows the Windows display language (Russian → Russian, everything else → English).
+- **Settings** — theme (System / Light / Dark), language (Auto / English / Русский / Deutsch / Français / Español / Polski), startup and background checks (with interval), automatic Drivyn update checks, autostart/start minimized, update sources, automatic program updates, driver backup retention, ignored updates, and copy/import settings as JSON. Settings live in one Rust-owned `settings.json` (autostart lives in the current user's Windows Run key).
+- **Languages** — English, Russian, German, French, Spanish and Polish UI; the default “Auto” follows the Windows display language (matching language → that language, everything else → English).
+- **CLI** — `drivyn --check [--json] [--drivers|--software]` and `drivyn --install <id>... [--json]` for scripts and automation (see [Command-line mode](#command-line-mode)).
 - **Privacy** — no telemetry, analytics, crash reporting or accounts.
 
 ## Download
@@ -54,7 +57,7 @@ The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` f
 | Tab | Source | What is checked |
 |---|---|---|
 | Drivers | Windows Update | Driver updates offered by Windows Update (`IsInstalled=0 and IsHidden=0 and Type='Driver'`), installed through the Windows Update Agent. Devices not checked by another source are listed as up to date when the Windows Update search succeeded and no driver is pending for them. |
-| Drivers | NVIDIA | GPU name → product id → newest WHQL DCH driver (`lookupValueSearch.aspx`, `AjaxDriverService.php`). Silent install with `-s -noreboot`. |
+| Drivers | NVIDIA | GPU name → product id → newest WHQL DCH driver (`lookupValueSearch.aspx`, `AjaxDriverService.php`); for older cards without DCH drivers (e.g. GeForce 9500 GT) falls back to the legacy non-DCH WHQL lookup. Silent install with `-s -noreboot`. |
 | Drivers | AMD | Adrenalin version from `amd.com` compared with the installed Radeon Software version; AMD Chipset Software compared with the uninstall entry version. Runs the AMD installer wizard. |
 | Drivers | Intel | Packages from the Intel DSA data feed that match your hardware ids and are newer than the installed driver: graphics, Wi-Fi, Bluetooth. Runs the Intel installer. |
 | Drivers | Microsoft Update Catalog | Real devices not covered by a dedicated adapter (NVIDIA/AMD hardware, devices matched by the Intel feed, devices with a pending Windows Update driver and OS-generic `VEN_PNP`/`VEN_ACPI`/`VEN_MSFT` devices are skipped): search by hardware id, newest `Drivers` package for the current Windows version, applicability checked on the update details page (supported hardware ids, AMD64). Devices on a generic Microsoft inbox driver (`10.0.x`) accept a vendor package even when the vendor version number is lower; Microsoft packages are never downgraded. Install: `.cab` from Microsoft's catalog CDN, SHA-256/SHA-1 check, `expand.exe`, matching INF (`DriverVer` and hardware id), `.cat` Authenticode check, `pnputil /add-driver <inf> /install`, post-install version check. |
@@ -62,31 +65,51 @@ The installer is per-machine: Drivyn is installed to `C:\Program Files\Drivyn` f
 
 Before the first driver install of a job, Drivyn:
 
-1. exports all third-party drivers to `<Drivyn folder>\driver-backups\<timestamp>` with `pnputil /export-driver * <folder>` (the three newest snapshots are kept);
+1. exports all third-party drivers to `<Drivyn folder>\driver-backups\<timestamp>` with `pnputil /export-driver * <folder>` (the newest 3 snapshots are kept by default; 1/3/5/10 is configurable in Settings);
 2. tries to create a System Restore point with `Checkpoint-Computer`.
 
-If the driver export fails, driver items are skipped and program updates still run. A failed restore point is only a warning.
+If the driver export fails, driver items are skipped and program updates still run. A failed restore point is only a warning; the banner links to Windows System Protection so System Protection can be enabled.
 
-Vendor installers run in their own process tree. Drivyn waits until the installer and every process it started have finished before marking an item done (for AMD drivers it also verifies the installed version from the registry).
+Vendor installers run in their own process tree. Drivyn waits until the installer and every process it started have finished before marking an item done (for AMD drivers it also verifies the installed version from the registry). Vendor downloads pause/resume without losing received data, stop immediately when cancelled, and are checked against free disk space first; leftover files in `downloads\` are removed at startup and before every job.
 
 ### Restoring a driver from the backup
 
+Open **Driver backups** in the header, expand a snapshot to see individual driver packages (name, provider, version), and restore either one package or all drivers. The equivalent commands are:
+
 ```powershell
 pnputil /add-driver "C:\Program Files\Drivyn\driver-backups\<timestamp>\*.inf" /subdirs /install
+# or one package
+pnputil /add-driver "C:\Program Files\Drivyn\driver-backups\<timestamp>\oem12.inf" /install
 ```
 
 Or open Device Manager → the device → **Update driver** → **Browse** → the backup folder.
+
+### Command-line mode
+
+```powershell
+drivyn --check                 # scan and print updates as text
+drivyn --check --json          # machine-readable ScanResult JSON on stdout
+drivyn --check --software      # only winget programs (or --drivers)
+drivyn --install winget:7zip.7zip nvidia:gpu --json
+```
+
+`--install` scans first to resolve the ids against the current offers, then installs them through the same split as the UI: per-user winget packages in this process, everything else through the elevated helper (one UAC prompt). Logs go to stderr in `--json` mode; the exit code is non-zero if any item failed or was cancelled. `drivyn --help` prints the full usage.
+
+> **Console note:** the release executable is a GUI-subsystem app (no console window for the GUI). When invoked with CLI arguments it attaches to the parent console and works from `cmd.exe` with redirection (`cmd /c "drivyn --check --json > updates.json"`) or piped output. PowerShell does not wait for GUI-subsystem programs on direct invocation — call `drivyn` through `cmd /c`, use `Start-Process -Wait -RedirectStandardOutput`, or pipe its output. In an interactive `cmd.exe` window without redirection, cmd may return to the prompt before the command finishes; use redirection or `start /wait drivyn ...`.
 
 ### Where Drivyn keeps its files
 
 Drivyn keeps its data next to `drivyn.exe` (for the installer: `C:\Program Files\Drivyn\`):
 
 - `logs\drivyn.log` — log (rotated to `drivyn.log.1` at 5 MB); this folder is writable by all users so the non-elevated UI can write its log.
-- `downloads\` — downloaded vendor installers (removed after installation), written only by the elevated helper.
-- `driver-backups\` — the last three driver snapshots, written only by the elevated helper.
+- `downloads\` — downloaded vendor installers and catalog `.cab` files (removed after installation or on the next start), written only by the elevated helper.
+- `driver-backups\` — the kept driver snapshots, written only by the elevated helper.
 - `history.json` — local update history (last 200 results), written by the elevated helper.
+- `settings.json` — all settings, owned by Rust so the UI and the tray/background worker always agree; writable by the current user.
+- `notifications.json` — dedup state for update notifications (last notified set and time); writable by the current user.
+- `%LOCALAPPDATA%\win.korowin.drivyn\cache\` — local HTTP metadata cache (ETag/Last-Modified bodies and `winget show` details) so repeated scans reuse unchanged responses; per-user and removed on uninstall.
 
-Uninstalling Drivyn removes this folder together with the WebView2 profile in `%LOCALAPPDATA%\win.korowin.drivyn`; the driver backups are deleted with it.
+Uninstalling Drivyn removes the program folder together with the WebView2 profile and cache in `%LOCALAPPDATA%\win.korowin.drivyn`; the driver backups are deleted with it.
 
 ## Privacy and network endpoints
 
@@ -103,7 +126,7 @@ Drivyn has **no telemetry, no analytics, no crash reporting and no accounts**. I
 | Microsoft Update Catalog lookup | `www.catalog.update.microsoft.com` |
 | Microsoft Update Catalog download | `catalog.s.download.windowsupdate.com`, `*.download.windowsupdate.com`, `catalog.sf.dl.delivery.mp.microsoft.com` |
 | App updates | `github.com` (and GitHub release asset hosts) — `releases/latest/download/latest.json` |
-| Links opened in your browser (only when you click “Details”, license, privacy or support links) | `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `www.catalog.update.microsoft.com`, `github.com`, `korowin.win` |
+| Links opened in your browser (only when you click “Details”, license, privacy or support links) | release-notes/homepage links from the `winget` manifest (any HTTPS host), `www.nvidia.com`, `www.amd.com`, `www.intel.com`, `www.catalog.update.microsoft.com`, `github.com`, `korowin.win` |
 
 Windows Update is performed by the Windows Update Agent (Microsoft endpoints managed by Windows). `winget` talks to its own Microsoft sources when Drivyn runs it. Both tools run with the settings already configured on your PC; Drivyn does not change Windows Update policies and does not register Microsoft Update.
 
@@ -123,29 +146,34 @@ Drivyn identifies itself as `Drivyn/<version> (+https://github.com/korovagg/driv
 <details>
 <summary>Tested configuration and known gaps</summary>
 
-Drivyn has been tested on one physical PC: Windows 11 x64 (build 26100, Russian display language), AMD Ryzen 5 5600 on a B550 board, NVIDIA GeForce GTX 1060 6GB, 30 third-party drivers and `winget` 1.30.320.
+Drivyn has been tested on Windows 10 and Windows 11 (x64, English and Russian UI).
 
-Tested on that machine:
+Tested:
 
 - scans from Windows Update, NVIDIA, AMD, the Intel feed, the Microsoft Update Catalog and winget, including the “up to date” list and search;
+- installing a driver through Windows Update (Windows Update Agent search, download and install);
 - clean install and silent uninstall (program folder, shortcuts, uninstall entry and WebView2 profile are removed);
 - a program update through winget;
 - a failed winget update while the target program is running;
 - in-app self-update from one release to another;
-- an AMD Chipset Software update: driver backup, System Restore point, download, signature check and the AMD installer;
+- a vendor driver update with driver backup, System Restore point, download, signature check and installer run;
 - English/Russian UI, theme and language settings, search, sorting and the log drawer;
-- the release pipeline (NSIS installer, updater signature, `latest.json`).
+- Windows 10 and Windows 11 UI, scanning/check flows and the NVIDIA legacy (non-DCH) lookup for older GPUs;
+- the release CLI on the release build: `--help`, `--version`, `--check --json --software`, `--check --json --drivers`, `settings.json` source switches and legacy `background.json` ignored-update migration via `DRIVYN_DATA_DIR`;
+- the release pipeline (NSIS installer, updater signature, `latest.json`);
+- unit tests (Rust core, CLI parsing, settings/notifications/job orchestration) and browser E2E tests in Playwright (scan, cancel, pause, install progress, auto-update, settings import/export, legacy settings migration, per-driver restore, accessibility checks with axe).
 
 Not tested yet:
 
-- Windows 10;
-- installing drivers through Windows Update (no pending driver updates were available);
-- NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machine);
+- the notification click action, the helper cancel/pause protocol and automatic program updates in a real installed GUI build (covered by unit tests and browser E2E against mocked IPC);
+- the one-time localStorage → `settings.json` migration inside a real WebView profile (covered by Playwright E2E; the Rust and CLI settings/legacy `background.json` migration was checked on the release build);
+- installing legacy non-DCH NVIDIA drivers (the fallback lookup is covered by tests and a live API check);
+- NVIDIA, Intel and AMD Radeon/Adrenalin installers (no applicable update or no such hardware on the test machines);
 - installing a Microsoft Update Catalog driver through `pnputil` on real hardware (lookup, `.cab` download, checksum, INF matching and signature checks are covered by unit and live tests);
-- the installed-version check after a real AMD update (covered by unit tests only; no newer AMD update was available on the test machine);
+- the installed-version check after a real AMD update (covered by unit tests only);
 - restoring drivers from a backup (covered by unit tests only; restore was not executed against real hardware);
-- the elevated helper (UAC prompt), tray/background notifications and Windows sign-in autostart end-to-end: the non-elevated UI, helper protocol, tray, timer, settings and the Run-key round trip are compile- and unit-tested, but a real install/restore through the elevated helper and an actual Windows sign-in still need a manual check;
-- other hardware, ARM64 and WSUS/group-policy environments;
+- tray/background notifications and Windows sign-in autostart end-to-end: the non-elevated UI, helper protocol, tray, timer, settings and the Run-key round trip are compile- and unit-tested, but an actual Windows sign-in still needs a manual check;
+- other hardware configurations, ARM64 and WSUS/group-policy environments;
 - `winget install Korowin.Drivyn` (the manifest is still in review).
 
 If you run into a problem in one of these areas, please open an issue with the relevant lines from `logs\drivyn.log` in the Drivyn folder (for the installer: `C:\Program Files\Drivyn\logs\drivyn.log`).
@@ -162,12 +190,15 @@ pnpm tauri dev      # run the app (UAC appears only when installing/restoring/re
 pnpm check          # i18n key parity and version consistency
 pnpm typecheck
 pnpm test           # frontend unit tests (vitest)
+pnpm exec playwright install chromium
+pnpm test:e2e       # browser E2E + accessibility tests against a mocked Tauri IPC bridge
 pnpm build          # typecheck + production frontend build
 cargo fmt --manifest-path crates/drivyn-core/Cargo.toml --check
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path crates/drivyn-core/Cargo.toml --all-targets -- -D warnings
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib   # all unit tests live in drivyn-core
+cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib   # core unit tests
+cargo test --manifest-path src-tauri/Cargo.toml --lib            # CLI / background tests
 pnpm tauri build    # NSIS installer in src-tauri/target/release/bundle/nsis/
 ```
 
@@ -183,7 +214,8 @@ pnpm tauri build
 
 Useful environment variables for development:
 
-- `DRIVYN_DATA_DIR` — override the data root (logs, downloads, backups); by default they live in the folder that contains the executable.
+- `DRIVYN_DATA_DIR` — override the data root (logs, downloads, backups, `settings.json`); by default they live in the folder that contains the executable.
+- `DRIVYN_CACHE_DIR` — override the per-user HTTP metadata cache directory.
 - `DRIVYN_WINGET_PATH` — override the `winget.exe` location.
 - `RUST_LOG` — log filter (default `info`).
 
@@ -196,13 +228,17 @@ cargo test --manifest-path crates/drivyn-core/Cargo.toml --lib -- --ignored --no
 ## Project layout
 
 ```
-src/                  React + TypeScript UI (tabs, table, banners, i18n dictionaries)
-crates/drivyn-core/   Rust core: Windows Update Agent, Microsoft Update Catalog adapter,
-                      winget runner/parser, WMI hardware inventory, vendor adapters
-                      (NVIDIA / AMD / Intel), installer engine, safety (driver export,
-                      restore point), restart detection
+src/                  React + TypeScript UI (App orchestrates hooks/components; src/components/
+                      holds header, banners, tabs, table, items panel, action bar, dialogs;
+                      src/styles/ holds split CSS; 6 locale dictionaries)
+crates/drivyn-core/   Rust core: settings and notification stores, Windows Update Agent,
+                      Microsoft Update Catalog adapter, winget runner/parser/details/progress,
+                      WMI hardware inventory, vendor adapters (NVIDIA / AMD / Intel), installer
+                      engine, safety (driver export, restore point), backups, HTTP cache, CLI helpers
 crates/drivyn-core/tests/fixtures/  Captured responses and tables used by the unit tests
-src-tauri/            Tauri shell: commands, events, admin manifest, per-machine NSIS bundle
+src-tauri/            Tauri shell: commands, events, helper control protocol, background worker,
+                      CLI mode, admin manifest, per-machine NSIS bundle
+tests/e2e/            Playwright browser tests with a mocked Tauri IPC bridge and axe checks
 docs/                 Source notes, release runbook, winget guide, screenshots
 packaging/winget/     winget manifest templates
 scripts/              Icon generation, i18n and version checks

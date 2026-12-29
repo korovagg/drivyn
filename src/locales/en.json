@@ -19,8 +19,16 @@
     "retry": "Retry",
     "ignore": "Ignore",
     "cancel": "Cancel",
+    "cancelCheck": "Cancel check",
+    "cancelInstall": "Cancel installation",
+    "pause": "Pause",
+    "resume": "Resume",
+    "apply": "Apply",
     "diagnostics": "Diagnostics",
-    "openReleases": "Open releases page"
+    "openReleases": "Open releases page",
+    "openSystemProtection": "Open System Protection",
+    "copySettings": "Copy settings",
+    "importSettings": "Import settings"
   },
   "tabs": {
     "drivers": "Drivers",
@@ -32,6 +40,8 @@
     "found": "Updates found: {{count}}",
     "upToDate": "Up to date: {{count}}",
     "installing": "Installing updates…",
+    "paused": "Installation paused",
+    "scanCancelled": "Check cancelled — showing partial results.",
     "updatedDone": "Updated: {{count}}. Moved to “Up to date”."
   },
   "table": {
@@ -92,9 +102,11 @@
       "downloading": "Downloading",
       "verifying": "Verifying",
       "installing": "Installing",
+      "paused": "Paused",
       "done": "Done",
       "failed": "Failed",
-      "skipped": "Skipped"
+      "skipped": "Skipped",
+      "cancelled": "Cancelled"
     },
     "wingetUpdating": "Updating via winget…",
     "vendorInstallerLaunched": "Finish the {{vendor}} installer in the window it opened. Drivyn continues when it closes."
@@ -103,7 +115,8 @@
     "backupDone": "Drivers backed up to {{path}}",
     "backupFailed": "Driver backup failed — driver updates were skipped.",
     "restorePointDone": "System Restore point created.",
-    "restorePointFailed": "A System Restore point could not be created; the update continued."
+    "restorePointFailed": "A System Restore point could not be created; the update continued.",
+    "restorePointFailedHelp": "System Protection may be disabled, or a restore point was created in the last 24 hours. Open System Protection to turn it on."
   },
   "reboot": {
     "required": "A restart is required to finish the update."
@@ -167,6 +180,7 @@
     "autoScan": "Check for updates when Drivyn starts",
     "autoAppUpdates": "Check for Drivyn updates automatically",
     "backgroundChecks": "Check for updates in the background",
+    "backgroundHint": "Background checks run while Drivyn is running in the notification area. Enable “Start Drivyn when I sign in” with minimized start to keep them running.",
     "backgroundInterval": "Check interval",
     "backgroundInterval1": "Every hour",
     "backgroundInterval3": "Every 3 hours",
@@ -175,6 +189,26 @@
     "backgroundInterval24": "Every 24 hours",
     "autostart": "Start Drivyn when I sign in to Windows",
     "startMinimized": "Start minimized to the tray",
+    "groupSources": "Update sources",
+    "sourcesHint": "Turn off sources you do not want Drivyn to check.",
+    "groupAutomation": "Automatic program updates",
+    "autoUpdateSoftware": "Install program updates automatically",
+    "autoUpdateHint": "Only winget programs are updated automatically; drivers always wait for you. Programs installed for all users need administrator approval.",
+    "autoUpdateSelectedTitle": "Only selected programs",
+    "autoUpdateSelectedHint": "When none is selected, all programs are updated automatically. Updates you ignored are always skipped.",
+    "autoUpdateSelectedEmpty": "Run a check to see your programs here.",
+    "autoUpdateInclude": "Update {{name}} automatically",
+    "autoUpdateClearSelection": "Clear selection (update all)",
+    "groupBackups": "Driver backups",
+    "backupRetention": "Backups to keep",
+    "backupRetentionCheck_one": "Keep {{count}} snapshot",
+    "backupRetentionCheck_other": "Keep {{count}} snapshots",
+    "exported": "Settings copied to clipboard.",
+    "importTitle": "Import settings",
+    "importHint": "Paste settings JSON copied from another PC.",
+    "importTextLabel": "Settings JSON",
+    "importInvalid": "That is not valid Drivyn settings JSON.",
+    "imported": "Settings imported.",
     "ignoredTitle": "Ignored updates",
     "ignoredEmpty": "No ignored updates.",
     "showAgain": "Show again",
@@ -183,13 +217,21 @@
   "backups": {
     "open": "Driver backups",
     "title": "Driver backups",
-    "hint": "Snapshots created before driver updates. The three newest are kept.",
+    "hint": "Snapshots created before driver updates. Up to {{count}} are kept.",
     "loading": "Loading…",
     "empty": "No driver backups yet. They are created automatically before driver updates.",
-    "restore": "Restore",
-    "confirmRestore": "Restore now",
+    "restore": "Restore all",
+    "confirmRestore": "Restore all now",
     "restoring": "Restoring…",
     "restored": "Drivers from the backup {{name}} were restored.",
+    "showDrivers": "Show drivers",
+    "hideDrivers": "Hide drivers",
+    "driversLoading": "Loading drivers…",
+    "driversEmpty": "No driver packages found in this snapshot.",
+    "restoreDriver": "Restore",
+    "confirmRestoreDriver": "Restore this driver",
+    "restoringDriver": "Restoring…",
+    "restoredDriver": "Driver “{{name}}” was restored.",
     "openFolder": "Open folder",
     "refresh": "Refresh",
     "counts": "Drivers: {{count}} · {{size}}"
@@ -259,6 +301,8 @@
     "elevation_cancelled": "Administrator approval is required to continue.",
     "helper_unavailable": "The privileged helper could not be started.",
     "autostart_failed": "Could not change the Windows startup setting.",
-    "io_failed": "A file operation failed."
+    "io_failed": "A file operation failed.",
+    "cancelled": "The operation was cancelled.",
+    "insufficient_disk_space": "Not enough free disk space: {{required}} needed, {{available}} available."
   }
 }

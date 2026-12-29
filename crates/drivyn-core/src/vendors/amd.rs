@@ -50,7 +50,7 @@ pub const DOWNLOAD_REFERER: &str = "https://www.amd.com/";
 
 async fn fetch_page(http: &Http, url: &str) -> AppResult<String> {
     let bytes = http
-        .get_bytes_with_user_agent(url, ALLOWED_HOSTS, MAX_PAGE_BYTES, Some(PAGE_USER_AGENT))
+        .get_bytes_cached_with_user_agent(url, ALLOWED_HOSTS, MAX_PAGE_BYTES, Some(PAGE_USER_AGENT))
         .await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

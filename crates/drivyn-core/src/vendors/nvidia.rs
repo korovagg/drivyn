@@ -16,13 +16,26 @@ use super::{up_to_date_item, Offer, VendorCheck};
 
 pub const ALLOWED_HOSTS: &[&str] = &["www.nvidia.com", "*.nvidia.com", "gfwsl.geforce.com"];
 pub const LOOKUP_URL: &str = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
-const DRIVER_URL_TEMPLATE: &str = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&pfid={PFID}&osID=57&languageCode=1033&isWHQL=1&dch=1&sort1=0&numberOfResults=1";
+const DRIVER_URL_TEMPLATE: &str = "https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&pfid={PFID}&osID=57&languageCode=1033&isWHQL=1&dch={DCH}&sort1=0&numberOfResults=1";
 pub const SILENT_ARGS: &[&str] = &["-s", "-noreboot"];
 const MAX_LOOKUP_BYTES: usize = 4 * 1024 * 1024;
 const MAX_DRIVER_BYTES: usize = 1024 * 1024;
 
+fn driver_lookup_url_with_dch(pfid: &str, dch: bool) -> String {
+    DRIVER_URL_TEMPLATE
+        .replace("{PFID}", pfid)
+        .replace("{DCH}", if dch { "1" } else { "0" })
+}
+
+/// Newest WHQL DCH driver for a product family.
 pub fn driver_lookup_url(pfid: &str) -> String {
-    DRIVER_URL_TEMPLATE.replace("{PFID}", pfid)
+    driver_lookup_url_with_dch(pfid, true)
+}
+
+/// Newest WHQL non-DCH (legacy) driver: cards such as GeForce 9500 GT never received DCH drivers
+/// and the lookup with `dch=1` returns no result for them.
+pub fn driver_lookup_url_legacy(pfid: &str) -> String {
+    driver_lookup_url_with_dch(pfid, false)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,7 +184,7 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
         return Ok(VendorCheck::default());
     };
     let lookup_bytes = http
-        .get_bytes(LOOKUP_URL, ALLOWED_HOSTS, MAX_LOOKUP_BYTES)
+        .get_bytes_cached(LOOKUP_URL, ALLOWED_HOSTS, MAX_LOOKUP_BYTES)
         .await?;
     let lookup_xml = String::from_utf8_lossy(&lookup_bytes);
     let entries = parse_lookup_xml(&lookup_xml);
@@ -180,15 +193,34 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
         return Ok(VendorCheck::default());
     };
     let driver_bytes = http
-        .get_bytes(&driver_lookup_url(&pfid), ALLOWED_HOSTS, MAX_DRIVER_BYTES)
+        .get_bytes_cached(&driver_lookup_url(&pfid), ALLOWED_HOSTS, MAX_DRIVER_BYTES)
         .await?;
     let driver_json = String::from_utf8_lossy(&driver_bytes);
-    let latest = parse_driver_json(&driver_json).ok_or_else(|| {
-        AppError::with_detail(
-            ErrorCode::VendorUnavailable,
-            "unrecognized NVIDIA driver response",
-        )
-    })?;
+    let latest = match parse_driver_json(&driver_json) {
+        Some(info) => info,
+        None => {
+            // Older GPUs (e.g. GeForce 9500 GT) only have non-DCH drivers; the DCH lookup returns
+            // "DriverDownloadIDNotFound" for them, so retry the same lookup without `dch=1`.
+            tracing::info!(
+                target: "nvidia",
+                "no DCH driver for pfid {pfid}; trying the legacy WHQL lookup"
+            );
+            let legacy_bytes = http
+                .get_bytes_cached(
+                    &driver_lookup_url_legacy(&pfid),
+                    ALLOWED_HOSTS,
+                    MAX_DRIVER_BYTES,
+                )
+                .await?;
+            let legacy_json = String::from_utf8_lossy(&legacy_bytes);
+            parse_driver_json(&legacy_json).ok_or_else(|| {
+                AppError::with_detail(
+                    ErrorCode::VendorUnavailable,
+                    "unrecognized NVIDIA driver response (no DCH or legacy driver found)",
+                )
+            })?
+        }
+    };
     let Some(installed) = marketing_version_from_wmi(&gpu.driver_version) else {
         tracing::warn!(
             target: "nvidia",
@@ -332,6 +364,34 @@ mod tests {
         assert!(driver_lookup_url("1015").contains("pfid=1015&osID=57"));
         assert!(driver_lookup_url("1015").contains("isWHQL=1"));
         assert!(driver_lookup_url("1015").contains("dch=1"));
+        assert!(driver_lookup_url_legacy("307").contains("pfid=307&osID=57"));
+        assert!(driver_lookup_url_legacy("307").contains("dch=0"));
+    }
+
+    #[test]
+    fn parses_legacy_driver_and_rejects_not_found_response() {
+        let legacy = r#"{"Success":"1","IDS":[{"downloadInfo":{
+            "Success":"1","Version":"342.01",
+            "DownloadURL":"https://us.download.nvidia.com/Windows/342.01/342.01-desktop-win10-64bit-international-whql.exe",
+            "ReleaseDateTime":"Mon Nov 21, 2016",
+            "DownloadURLFileSize":"295.67 MB",
+            "DetailsURL":"https://www.nvidia.com/Download/driverResults.aspx/112596/en-us"
+        }}]}"#;
+        let info = parse_driver_json(legacy).expect("legacy driver");
+        assert_eq!(info.version, "342.01");
+        assert_eq!(info.release_date.as_deref(), Some("2016-11-21"));
+        assert!(info.size_bytes.unwrap_or(0) > 200_000_000);
+        assert!(info.download_url.contains("342.01-desktop-win10-64bit"));
+
+        let not_found = r#"{"Success":"0","IDS":[{"downloadInfo":{
+            "Success":"0","ID":"","Messaging":[{"MessageCode":"DriverDownloadIDNotFound"}]
+        }}]}"#;
+        assert!(parse_driver_json(not_found).is_none());
+        // 9.18.13.4201 (the WMI version of 342.01) maps to the marketing version too.
+        assert_eq!(
+            marketing_version_from_wmi("9.18.13.4201").as_deref(),
+            Some("342.01")
+        );
     }
 
     #[cfg(windows)]

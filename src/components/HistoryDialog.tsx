@@ -17,6 +17,7 @@ const STATUS_CLASS: Record<HistoryEntry["status"], string> = {
   done: "pill pill-good",
   failed: "pill pill-bad",
   skipped: "pill pill-muted",
+  cancelled: "pill pill-muted",
 };
 
 /** Local record of installed/attempted updates, newest first. */

@@ -1,0 +1,298 @@
+/* Styles for features added on top of the original layout: settings sections, per-driver
+   backups, install controls, import/export and accessibility hardening. */
+
+.actionbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.paused-count {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--warn-border);
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.scan-strip .btn {
+  margin-left: auto;
+  flex: none;
+}
+
+.safety-help {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.setting-hint {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.setting-hint-top {
+  margin-top: 2px;
+}
+
+.setting-row-compact {
+  padding: 7px 0;
+}
+
+.source-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+}
+
+.source-grid .setting-row {
+  border-top: none;
+  padding: 7px 0;
+}
+
+.settings-subtitle {
+  margin: 12px 0 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.auto-update-block {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.auto-update-list {
+  max-height: 180px;
+  overflow: auto;
+  margin: 6px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.auto-update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  animation: fade-up 0.2s var(--ease-out) backwards;
+}
+
+.auto-update-row:first-child {
+  border-top: none;
+}
+
+.auto-update-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.auto-update-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.auto-update-row input[type="checkbox"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.settings-import-card {
+  margin-top: 12px;
+}
+
+.settings-import-text {
+  width: 100%;
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  color: var(--text);
+  font-family: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.settings-import-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-import-error {
+  margin: 0 0 8px;
+  color: var(--bad);
+  font-size: 12px;
+}
+
+.settings-import-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.settings-notice {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--good-border);
+  border-radius: 8px;
+  background: var(--good-bg);
+  color: var(--good);
+  font-size: 12px;
+  animation: fade-up 0.2s var(--ease-out) backwards;
+}
+
+.settings-notice-bad {
+  border-color: var(--bad-border);
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+
+.backup-item {
+  border-top: 1px solid var(--border);
+  animation: fade-up 0.2s var(--ease-out) backwards;
+}
+
+.backup-item:first-child {
+  border-top: none;
+}
+
+.backup-item:nth-child(2) {
+  animation-delay: 25ms;
+}
+
+.backup-item:nth-child(3) {
+  animation-delay: 50ms;
+}
+
+.backup-item:nth-child(4) {
+  animation-delay: 75ms;
+}
+
+.backup-item:nth-child(5) {
+  animation-delay: 100ms;
+}
+
+.backup-item .backup-row {
+  border-top: none;
+  padding: 10px 0;
+  animation: none;
+}
+
+.backup-drivers {
+  margin: 0 0 10px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--border);
+  animation: fade-up 0.2s var(--ease-out) backwards;
+}
+
+.backup-driver-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-driver-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.backup-driver-row:first-child {
+  border-top: none;
+}
+
+.backup-driver-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.backup-driver-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.backup-driver-meta,
+.backup-driver-inf {
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.meta-publisher {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Accessibility: keep controls visible and distinguishable in Windows High Contrast mode. */
+@media (forced-colors: active) {
+  .toggle-track,
+  .toggle-thumb,
+  .toggle input:checked + .toggle-track,
+  .segment,
+  .segment-active,
+  .pill,
+  .badge,
+  .tab,
+  .tab-active,
+  .search-input,
+  .settings-select,
+  .settings-import-text {
+    forced-color-adjust: auto;
+  }
+
+  .toggle input:checked + .toggle-track::before {
+    background: Highlight;
+    opacity: 1;
+  }
+
+  .toggle input:checked + .toggle-track .toggle-thumb {
+    background: HighlightText;
+  }
+
+  .card:focus-visible,
+  .btn:focus-visible,
+  .bar-link:focus-visible,
+  .link-btn:focus-visible,
+  .chip-btn:focus-visible,
+  .tab:focus-visible,
+  .segment:focus-visible,
+  .section-toggle:focus-visible,
+  .th-sort:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

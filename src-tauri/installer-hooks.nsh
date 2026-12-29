@@ -21,6 +21,18 @@ DrivynHistoryExistsInstall:
     FileClose $0
 DrivynBackgroundExistsInstall:
   nsExec::ExecToLog 'icacls "$INSTDIR\background.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\settings.json" DrivynSettingsExistsInstall
+    FileOpen $0 "$INSTDIR\settings.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+DrivynSettingsExistsInstall:
+  nsExec::ExecToLog 'icacls "$INSTDIR\settings.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\notifications.json" DrivynNotificationsExistsInstall
+    FileOpen $0 "$INSTDIR\notifications.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+DrivynNotificationsExistsInstall:
+  nsExec::ExecToLog 'icacls "$INSTDIR\notifications.json" /grant *S-1-5-32-545:M /C'
 !macroend
 
 !macro NSIS_HOOK_PREUPGRADE
@@ -41,6 +53,18 @@ DrivynHistoryExistsUpgrade:
     FileClose $0
 DrivynBackgroundExistsUpgrade:
   nsExec::ExecToLog 'icacls "$INSTDIR\background.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\settings.json" DrivynSettingsExistsUpgrade
+    FileOpen $0 "$INSTDIR\settings.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+DrivynSettingsExistsUpgrade:
+  nsExec::ExecToLog 'icacls "$INSTDIR\settings.json" /grant *S-1-5-32-545:M /C'
+  IfFileExists "$INSTDIR\notifications.json" DrivynNotificationsExistsUpgrade
+    FileOpen $0 "$INSTDIR\notifications.json" w
+    FileWrite $0 "{}"
+    FileClose $0
+DrivynNotificationsExistsUpgrade:
+  nsExec::ExecToLog 'icacls "$INSTDIR\notifications.json" /grant *S-1-5-32-545:M /C'
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

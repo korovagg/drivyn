@@ -52,7 +52,10 @@ does not need them.
 ## How Drivyn uses it (`crates/drivyn-core/src/vendors/intel.rs`)
 
 1. Downloads the feed (size limited to 32 MB) and extracts `software-configurations.json` from the
-   zip in memory. The feed is re-downloaded on every scan (no on-disk cache).
+   zip in memory. The feed is requested through the conditional HTTP cache (`If-Modified-Since`
+   / `If-None-Match`); Intel answers `304 Not Modified` for an unchanged feed, so the cached zip
+   is reused without downloading it again. The `X-DSA-Version` / `X-DSA-Hash` response headers
+   are not used as validators.
 2. **Scope filter** (`category_for_config`): only packages whose name is about Wi-Fi, Bluetooth or
    graphics are considered. Suites and utilities are excluded by keyword: `killer`, `proset`,
    `arc control`/`arct control`, `utility`, `suite`, `identification`, `npu`, `performance package`,
@@ -79,7 +82,9 @@ does not need them.
 
 ## Limitations
 
-- `X-DSA-Hash` caching is not implemented; every scan downloads the feed again.
+- Cache invalidation relies on Intel's `Last-Modified` (and `ETag` where offered) validators via
+  standard conditional requests; a server that ignored conditionals would make scans download
+  the feed again.
 - Packages that do not allow silent installation (such as current Wi-Fi, Bluetooth and graphics
   packages) are installed through Intel's wizard.
 - If Intel changes the feed format, parsing fails with `ErrorCode::VendorUnavailable` and the rest

@@ -20,8 +20,20 @@ pub enum HelperRequest {
     },
     RestoreDriverBackup {
         name: String,
+        /// Optional relative path of one `.inf` inside the snapshot; `None` restores all drivers.
+        #[serde(default)]
+        inf: Option<String>,
     },
     RebootNow,
+}
+
+/// Out-of-band controls sent by the UI over the helper pipe while a job is running.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HelperControl {
+    Cancel,
+    Pause,
+    Resume,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +75,10 @@ pub fn parse_message(line: &str) -> Option<HelperMessage> {
     serde_json::from_str(line).ok()
 }
 
+pub fn parse_control(line: &str) -> Option<HelperControl> {
+    serde_json::from_str(line).ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -78,6 +94,7 @@ mod tests {
                 source: Source::Winget,
                 category: "software".into(),
                 name: "Sample".into(),
+                publisher: None,
                 installed_version: Some("1.0".into()),
                 available_version: "2.0".into(),
                 release_date: None,
@@ -114,6 +131,34 @@ mod tests {
             Some(HelperRequest::RebootNow)
         ));
         assert!(parse_request("not json").is_none());
+        assert!(matches!(
+            parse_request(&encode_line(&HelperRequest::RestoreDriverBackup {
+                name: "20260101-000000".into(),
+                inf: Some("oem12.inf".into())
+            })
+            .unwrap()),
+            Some(HelperRequest::RestoreDriverBackup { name, inf })
+                if name == "20260101-000000" && inf.as_deref() == Some("oem12.inf")
+        ));
+        // Legacy restore requests without `inf` still deserialize.
+        assert!(matches!(
+            parse_request(r#"{"method":"restore_driver_backup","name":"20260101-000000"}"#),
+            Some(HelperRequest::RestoreDriverBackup { inf: None, .. })
+        ));
+    }
+
+    #[test]
+    fn controls_round_trip() {
+        for control in [
+            HelperControl::Cancel,
+            HelperControl::Pause,
+            HelperControl::Resume,
+        ] {
+            let line = encode_line(&control).unwrap();
+            assert_eq!(parse_control(&line), Some(control));
+        }
+        assert!(parse_control("not json").is_none());
+        assert!(parse_control(r#"{"method":"reboot_now"}"#).is_none());
     }
 
     #[test]
@@ -125,6 +170,7 @@ mod tests {
                 source: Source::Catalog,
                 category: "network".into(),
                 name: "Realtek PCIe GbE Family Controller".into(),
+                publisher: None,
                 installed_version: Some("10.50.0.1".into()),
                 available_version: "10.79.50.1003".into(),
                 release_date: Some("2025-10-02".into()),

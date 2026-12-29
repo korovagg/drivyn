@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 
@@ -51,10 +51,55 @@ struct ScanCache {
     items: HashMap<String, CachedItem>,
 }
 
+/// Cancellation and pause flags shared between the job/scan runner and the control commands
+/// (also across the elevated helper pipe).
+#[derive(Clone, Default)]
+pub struct ControlFlags {
+    scan_cancel: Arc<AtomicBool>,
+    job_cancel: Arc<AtomicBool>,
+    job_pause: Arc<AtomicBool>,
+}
+
+impl ControlFlags {
+    pub fn cancel_scan(&self) {
+        self.scan_cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn cancel_job(&self) {
+        self.job_cancel.store(true, Ordering::SeqCst);
+    }
+
+    pub fn set_job_paused(&self, paused: bool) {
+        self.job_pause.store(paused, Ordering::SeqCst);
+    }
+
+    pub fn scan_cancelled(&self) -> bool {
+        self.scan_cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn job_cancelled(&self) -> bool {
+        self.job_cancel.load(Ordering::SeqCst)
+    }
+
+    pub fn job_paused(&self) -> bool {
+        self.job_pause.load(Ordering::SeqCst)
+    }
+
+    fn reset_scan(&self) {
+        self.scan_cancel.store(false, Ordering::SeqCst);
+    }
+
+    fn reset_job(&self) {
+        self.job_cancel.store(false, Ordering::SeqCst);
+        self.job_pause.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct AppState {
     cache: Mutex<ScanCache>,
     scanning: AtomicBool,
     job_running: AtomicBool,
+    control: ControlFlags,
     pub http: Http,
 }
 
@@ -77,12 +122,48 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl AppState {
     pub fn new(http: Http) -> Self {
+        Self::new_with_control(http, ControlFlags::default())
+    }
+
+    /// Creates state with externally owned cancellation/pause flags (used by the elevated helper
+    /// so control messages arriving over the pipe can reach the running job).
+    pub fn new_with_control(http: Http, control: ControlFlags) -> Self {
         Self {
             cache: Mutex::new(ScanCache::default()),
             scanning: AtomicBool::new(false),
             job_running: AtomicBool::new(false),
+            control,
             http,
         }
+    }
+
+    /// Cloneable handles to the cancellation / pause flags.
+    pub fn control(&self) -> ControlFlags {
+        self.control.clone()
+    }
+
+    pub fn cancel_scan(&self) {
+        self.control.cancel_scan();
+    }
+
+    pub fn cancel_job(&self) {
+        self.control.cancel_job();
+    }
+
+    pub fn set_job_paused(&self, paused: bool) {
+        self.control.set_job_paused(paused);
+    }
+
+    pub fn scan_cancelled(&self) -> bool {
+        self.control.scan_cancelled()
+    }
+
+    pub fn job_cancelled(&self) -> bool {
+        self.control.job_cancelled()
+    }
+
+    pub fn job_paused(&self) -> bool {
+        self.control.job_paused()
     }
 
     /// Acquires the scan slot. Fails while another scan or an install job is running.
@@ -93,6 +174,7 @@ impl AppState {
         if self.scanning.swap(true, Ordering::SeqCst) {
             return Err(AppError::new(ErrorCode::JobAlreadyRunning));
         }
+        self.control.reset_scan();
         Ok(BusyGuard {
             flag: &self.scanning,
         })
@@ -106,6 +188,7 @@ impl AppState {
         if self.job_running.swap(true, Ordering::SeqCst) {
             return Err(AppError::new(ErrorCode::JobAlreadyRunning));
         }
+        self.control.reset_job();
         Ok(BusyGuard {
             flag: &self.job_running,
         })
@@ -149,6 +232,7 @@ mod tests {
                 source: Source::Winget,
                 category: "software".into(),
                 name: "Sample".into(),
+                publisher: None,
                 installed_version: Some("1.0".into()),
                 available_version: "2.0".into(),
                 release_date: None,
@@ -214,5 +298,31 @@ mod tests {
         assert!(state.is_busy());
         drop(job);
         assert!(!state.is_busy());
+    }
+
+    #[test]
+    fn control_flags_reset_on_new_scan_and_job_and_can_be_shared() {
+        let state = test_state();
+        state.cancel_scan();
+        assert!(state.scan_cancelled());
+        let scan = state.begin_scan().expect("scan");
+        assert!(!state.scan_cancelled());
+        state.cancel_scan();
+        assert!(state.scan_cancelled());
+        drop(scan);
+
+        state.cancel_job();
+        state.set_job_paused(true);
+        let job = state.begin_job().expect("job");
+        assert!(!state.job_cancelled());
+        assert!(!state.job_paused());
+
+        // Cloned handles (used by the elevated helper control reader) observe the same flags.
+        let shared = state.control();
+        shared.cancel_job();
+        shared.set_job_paused(true);
+        assert!(state.job_cancelled());
+        assert!(state.job_paused());
+        drop(job);
     }
 }

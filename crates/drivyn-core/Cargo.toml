@@ -1,6 +1,6 @@
 [package]
 name = "drivyn-core"
-version = "0.6.0"
+version = "0.7.0"
 description = "Core logic of Drivyn: update scans, vendor adapters, installer engine, safety steps"
 authors = ["Korowin"]
 license = "MIT"
@@ -36,5 +36,6 @@ windows = { version = "0.101", features = [
   "Win32_Security",
   "Win32_Globalization",
   "Win32_Foundation",
+  "Win32_Storage_FileSystem",
 ] }
 wmi = "0.18"

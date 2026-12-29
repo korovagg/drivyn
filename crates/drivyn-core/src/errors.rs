@@ -57,6 +57,8 @@ pub enum ErrorCode {
     HelperUnavailable,
     AutostartFailed,
     IoFailed,
+    Cancelled,
+    InsufficientDiskSpace,
 }
 
 /// An error that can cross the IPC boundary.

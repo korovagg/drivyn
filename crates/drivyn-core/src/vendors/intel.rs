@@ -354,7 +354,7 @@ pub async fn check(hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
         return Ok(VendorCheck::default());
     }
     let zip_bytes = http
-        .get_bytes(FEED_URL, ALLOWED_HOSTS, MAX_FEED_BYTES)
+        .get_bytes_cached(FEED_URL, ALLOWED_HOSTS, MAX_FEED_BYTES)
         .await?;
     let json = extract_configs_json(&zip_bytes)?;
     let configs: Vec<IntelConfig> = serde_json::from_str(&json).map_err(|err| {

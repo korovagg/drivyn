@@ -41,6 +41,60 @@ pub fn backups_dir() -> PathBuf {
     data_dir().join("driver-backups")
 }
 
+/// Writable per-user cache for HTTP metadata (ETag/Last-Modified bodies). It lives inside the
+/// WebView2 profile folder so the uninstaller removes it together with the profile.
+pub fn cache_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("DRIVYN_CACHE_DIR") {
+        if !dir.is_empty() {
+            return PathBuf::from(dir);
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        if !local.is_empty() {
+            return PathBuf::from(local)
+                .join("win.korowin.drivyn")
+                .join("cache");
+        }
+    }
+    data_dir().join("cache")
+}
+
+/// Free bytes available to the current user on the volume that contains `path`.
+#[cfg(windows)]
+pub fn free_disk_space(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let mut probe = path.to_path_buf();
+    while !probe.exists() {
+        if !probe.pop() {
+            break;
+        }
+    }
+    let wide: Vec<u16> = probe
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut available = 0u64;
+    let result = unsafe {
+        GetDiskFreeSpaceExW(
+            PCWSTR(wide.as_ptr()),
+            Some(&mut available),
+            None::<*mut u64>,
+            None::<*mut u64>,
+        )
+    };
+    result.ok().map(|_| available)
+}
+
+#[cfg(not(windows))]
+pub fn free_disk_space(_path: &Path) -> Option<u64> {
+    None
+}
+
 pub fn ensure_dir(dir: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)
 }

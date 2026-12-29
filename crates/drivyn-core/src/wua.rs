@@ -122,6 +122,7 @@ pub fn build_item(
         source: Source::WindowsUpdate,
         category,
         name: title,
+        publisher: None,
         installed_version: None,
         available_version,
         release_date,

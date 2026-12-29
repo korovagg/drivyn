@@ -1,7 +1,7 @@
 {
   "name": "drivyn",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "packageManager": "pnpm@12.31.0",
   "type": "module",
   "description": "Drivyn — a lightweight driver and software updater for Windows.",
@@ -18,6 +18,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:version": "node scripts/check-version.mjs",
     "check": "node scripts/check-i18n.mjs && node scripts/check-version.mjs",
@@ -37,6 +38,8 @@
     "react-i18next": "^18.0.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@resvg/resvg-js": "^2.6.2",
     "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "^8.0.0",

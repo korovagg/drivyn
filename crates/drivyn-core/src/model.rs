@@ -55,6 +55,9 @@ pub struct UpdateItem {
     pub category: String,
     /// Display name — product/device/package name, never translated.
     pub name: String,
+    /// Optional publisher shown as extra context (currently filled for winget packages).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub publisher: Option<String>,
     pub installed_version: Option<String>,
     pub available_version: String,
     pub release_date: Option<String>,
@@ -100,6 +103,9 @@ pub struct ScanResult {
     pub source_errors: Vec<SourceError>,
     /// Set when the hardware inventory failed; vendor adapters were skipped in that case.
     pub hardware_error: Option<AppError>,
+    /// True when the user cancelled the scan; `items`/`up_to_date` hold the partial result.
+    #[serde(default)]
+    pub cancelled: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +114,7 @@ pub enum ItemStatus {
     Done,
     Failed,
     Skipped,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -162,9 +169,11 @@ pub enum JobPhase {
     Downloading,
     Verifying,
     Installing,
+    Paused,
     Done,
     Failed,
     Skipped,
+    Cancelled,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -9,6 +9,7 @@
 //! - [`install`], [`safety`], [`reboot`] — download/verify/run installers, backups, restart detection;
 //! - [`model`], [`errors`], [`state`], [`paths`], [`log`], [`http`], [`version`], [`decode`] — shared plumbing.
 
+pub mod auto_update;
 pub mod autostart;
 pub mod backups;
 pub mod catalog;
@@ -24,9 +25,11 @@ pub mod install;
 pub mod job;
 pub mod log;
 pub mod model;
+pub mod notifications;
 pub mod paths;
 pub mod reboot;
 pub mod safety;
+pub mod settings;
 pub mod state;
 pub mod vendors;
 pub mod version;

@@ -71,11 +71,11 @@ When in doubt, prefer hiding an update over offering a wrong or unverifiable one
 
 ## Translations
 
-The UI ships in English and Russian. To add a language:
+The UI ships in English, Russian, German, French, Spanish and Polish. To add a language:
 
-1. Copy `src/locales/en.json` to `src/locales/<code>.json` and translate the values (keep the keys and `{{placeholders}}` intact; set `meta.locale` to your code).
-2. Register the language in `src/i18n.ts` (`SUPPORTED_LANGUAGES` and `resources`).
-3. Run `pnpm check` and `pnpm test` — key parity is enforced.
+1. Copy `src/locales/en.json` to `src/locales/<code>.json` and translate the values (keep the keys, plural suffixes `_one`/`_other` and `{{placeholders}}` intact; set `meta.locale` to your code).
+2. Register the language in `src/i18n.ts` (`SUPPORTED_LANGUAGES`, `resources`), in `crates/drivyn-core/src/settings.rs` (`SUPPORTED_LANGUAGES`, `LANGUAGE_SETTINGS`, `language_from_locale`) and in the Rust tray/notification strings in `src-tauri/src/background.rs`.
+3. Run `pnpm check` and `pnpm test` — key parity is enforced; also add the locale to `src/i18n.test.ts`.
 
 Keep translations natural; product and vendor names (Drivyn, NVIDIA, AMD, Intel, winget, Windows Update) stay as they are.
 

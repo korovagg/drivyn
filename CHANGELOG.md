@@ -2,6 +2,35 @@
 
 All notable changes to Drivyn are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] - 2026-12-29
+
+### Added
+
+- **Single Rust-owned settings store**: all settings live in `settings.json` next to the app data and are read by both the UI and the tray/background worker. Legacy `background.json` and localStorage values are migrated once; the installer keeps `settings.json` and `notifications.json` writable for the non-elevated UI. Settings can be copied and imported as JSON from the Settings dialog.
+- **Update source switches**: Windows Update, NVIDIA, AMD, Intel, Microsoft Update Catalog and winget can each be disabled in Settings.
+- **Automatic program updates (opt-in)**: winget programs are installed automatically after a check when enabled, either all programs or only a selected allowlist; ignored versions are always skipped. Drivers are never updated automatically. In tray-only mode user-scope packages update silently while machine-wide ones keep waiting for the user.
+- **Cancel and pause**: a running check can be cancelled (between sources/catalog lookups, returning the partial result), downloads and queued items can be paused/resumed, and an installation can be cancelled (the current installer finishes, the rest is marked cancelled). The elevated helper receives cancel/pause/resume messages over its pipe.
+- **winget progress**: download/verify/install percentages and stages parsed from winget output and shown in the table; package publisher, release date and release-notes link from `winget show` (cached per version).
+- **Driver safety improvements**: a banner with an “Open System Protection” button when a restore point could not be created; per-driver backup listing and restore; configurable backup retention (1/3/5/10 snapshots); free-space checks before downloads; cleanup of leftover files in `downloads/`.
+- **Notification improvements**: notification dedup shared by the UI and background worker (notify on new updates or once per 24 hours), update names in the notification body, click on a notification opens Drivyn (and “What's new” for a Drivyn update), and a Settings hint explaining that background checks run while Drivyn is in the notification area.
+- **HTTP cache and resilience**: conditional requests (`ETag` / `If-Modified-Since`) with a per-user metadata cache under `%LOCALAPPDATA%\win.korowin.drivyn\cache` (Intel feed, NVIDIA/AMD pages, catalog pages, `winget show`), retry with exponential backoff and `Retry-After` for transient network errors, and independent scan sources running in parallel.
+- **CLI mode**: `drivyn --check [--json] [--drivers|--software]`, `drivyn --install <id>... [--json]`, `--help`, `--version`.
+- **Languages**: German, French, Spanish and Polish UI in addition to English and Russian; system language mapping, tray labels and notifications are localized for all six languages.
+- **Tests and accessibility**: Playwright browser E2E tests (scan, cancel, pause, install progress, auto-update, settings import/export, per-driver restore) with axe accessibility checks, focus trap in dialogs, restored focus on close, improved light-theme muted contrast and forced-colors styles.
+
+### Fixed
+
+- The disabled “Start minimized to the tray” switch no longer shows the native checkbox on top of the toggle when autostart is off: the table checkbox styles are scoped to the updates table and the toggle input explicitly hides its native appearance.
+- NVIDIA driver checks for older GPUs without DCH drivers (for example GeForce 9500 GT) now fall back to NVIDIA's legacy non-DCH WHQL lookup instead of failing with “Could not check NVIDIA”.
+
+### Changed
+
+- `App.tsx` split into components/hooks (`AppHeader`, `Banners`, `TabsBar`, `ItemsPanel`, `ActionBar`, `LogDrawer`, settings sections, `useSettings`); `styles.css` split into `src/styles/base.css`, `table.css`, `dialogs.css`, `features.css`, `motion.css`.
+- Scan orchestration runs Windows Update, vendor adapters and winget concurrently; the Microsoft Update Catalog still runs afterwards using the hardware already covered.
+- Settings errors are surfaced as the regular job error banner instead of being silently ignored (except the best-effort fallback when IPC is unavailable).
+- CI additionally runs the `src-tauri` unit tests and the Playwright E2E suite.
+- Reworked diagnostics/docs for the new files, CLI and updated Intel feed caching notes.
+
 ## [0.6.0] - 2026-12-28
 
 ### Changed

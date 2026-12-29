@@ -135,8 +135,9 @@ pub fn restore_point_script(description: &str) -> String {
     )
 }
 
-/// Exports all third-party driver packages into a timestamped directory and prunes old snapshots.
-pub fn backup_drivers(root: &Path) -> AppResult<(PathBuf, usize)> {
+/// Exports all third-party driver packages into a timestamped directory and prunes old snapshots
+/// so that at most `keep` remain.
+pub fn backup_drivers(root: &Path, keep: usize) -> AppResult<(PathBuf, usize)> {
     paths::ensure_dir(root)?;
     let dir = root.join(backup_dir_name(Local::now()));
     paths::ensure_dir(&dir)?;
@@ -164,7 +165,7 @@ pub fn backup_drivers(root: &Path) -> AppResult<(PathBuf, usize)> {
         return Err(err);
     }
     let count = count_inf_files(&dir);
-    rotate_backups(root, paths::BACKUPS_TO_KEEP);
+    rotate_backups(root, keep);
     tracing::info!(target: "safety", "exported {count} driver package(s) to {}", dir.display());
     Ok((dir, count))
 }
@@ -209,10 +210,11 @@ pub fn create_restore_point() -> AppResult<()> {
     }
 }
 
-/// Runs the whole safety step: driver export, then (only if the export succeeded) a restore point.
-pub fn run() -> SafetyOutcome {
+/// Runs the whole safety step with an explicit backup retention count.
+pub fn run_with_retention(keep: usize) -> SafetyOutcome {
     let root = paths::backups_dir();
-    let (backup_dir, backup_error) = match backup_drivers(&root) {
+    let keep = keep.max(1);
+    let (backup_dir, backup_error) = match backup_drivers(&root, keep) {
         Ok((dir, _count)) => (Some(dir), None),
         Err(err) => (None, Some(err)),
     };
@@ -232,6 +234,15 @@ pub fn run() -> SafetyOutcome {
         restore_point_error,
     };
     SafetyOutcome { report, backup_dir }
+}
+
+/// Runs the whole safety step: driver export, then (only if the export succeeded) a restore point.
+/// The retention count comes from the user's settings (3 snapshots by default).
+pub fn run() -> SafetyOutcome {
+    let keep = crate::settings::load(&paths::data_dir())
+        .backup_retention
+        .max(1) as usize;
+    run_with_retention(keep)
 }
 
 #[cfg(test)]

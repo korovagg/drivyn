@@ -154,6 +154,7 @@ pub struct OsTarget {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CatalogPhase {
     Downloading,
+    Paused,
     Verifying,
     Installing,
 }
@@ -864,7 +865,9 @@ async fn fetch_search_page(token: &str, page: usize, http: &Http) -> AppResult<S
     if page > 0 {
         url.push_str(&format!("&p={page}"));
     }
-    let bytes = http.get_bytes(&url, SEARCH_HOSTS, MAX_SEARCH_BYTES).await?;
+    let bytes = http
+        .get_bytes_cached(&url, SEARCH_HOSTS, MAX_SEARCH_BYTES)
+        .await?;
     let html = String::from_utf8_lossy(&bytes);
     parse_search_page(&html).ok_or_else(|| {
         AppError::with_detail(
@@ -877,7 +880,7 @@ async fn fetch_search_page(token: &str, page: usize, http: &Http) -> AppResult<S
 async fn fetch_details(update_id: &str, http: &Http) -> AppResult<DetailsPage> {
     let url = format!("{DETAILS_URL}?updateid={update_id}");
     let bytes = http
-        .get_bytes(&url, SEARCH_HOSTS, MAX_DETAILS_BYTES)
+        .get_bytes_cached(&url, SEARCH_HOSTS, MAX_DETAILS_BYTES)
         .await?;
     let html = String::from_utf8_lossy(&bytes);
     parse_details_page(&html).ok_or_else(|| {
@@ -991,6 +994,7 @@ pub async fn check(
     covered_hardware_ids: &[String],
     pending_hardware_ids: &[String],
     http: &Http,
+    cancel: Option<&crate::state::ControlFlags>,
 ) -> AppResult<CatalogCheck> {
     let candidates = candidates(hw, covered_hardware_ids, pending_hardware_ids);
     if candidates.is_empty() {
@@ -1015,11 +1019,21 @@ pub async fn check(
             let os = os.clone();
             async move { (index, find_package(&candidate, &os, http).await) }
         });
-    let mut results: Vec<(usize, AppResult<Option<CatalogPackage>>)> =
-        futures_util::stream::iter(futures)
-            .buffer_unordered(SEARCH_CONCURRENCY)
-            .collect()
-            .await;
+    let mut results: Vec<(usize, AppResult<Option<CatalogPackage>>)> = Vec::new();
+    {
+        let mut stream = futures_util::stream::iter(futures).buffer_unordered(SEARCH_CONCURRENCY);
+        while let Some(result) = stream.next().await {
+            results.push(result);
+            if cancel.is_some_and(|flags| flags.scan_cancelled()) {
+                tracing::info!(
+                    target: "catalog",
+                    "catalog check cancelled after {} completed lookup(s)",
+                    results.len()
+                );
+                break;
+            }
+        }
+    }
     results.sort_by_key(|(index, _)| *index);
 
     let mut check = CatalogCheck::default();
@@ -1053,6 +1067,7 @@ pub async fn check(
                                 source: Source::Catalog,
                                 category: candidate.category.clone(),
                                 name: candidate.name.clone(),
+                                publisher: None,
                                 installed_version: installed,
                                 available_version: package.version,
                                 release_date: package.release_date,
@@ -1538,16 +1553,24 @@ fn prepare_package(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn install_inner(
     item_id: &str,
     update_id: &str,
     hardware_ids: &[String],
     expected_version: &str,
     http: &Http,
+    control: Option<&crate::state::ControlFlags>,
     on_phase: &(dyn Fn(CatalogPhase) + Send + Sync),
     dir: &Path,
 ) -> AppResult<CatalogInstallOutcome> {
+    if control.is_some_and(|flags| flags.job_cancelled()) {
+        return Err(AppError::new(ErrorCode::Cancelled));
+    }
     let download = resolve_download(update_id, http).await?;
+    if control.is_some_and(|flags| flags.job_cancelled()) {
+        return Err(AppError::new(ErrorCode::Cancelled));
+    }
     let cab = cab_path(item_id);
     on_phase(CatalogPhase::Downloading);
     if let Err(err) = http
@@ -1556,12 +1579,24 @@ async fn install_inner(
             DOWNLOAD_HOSTS,
             &cab,
             DownloadHeaders::default(),
+            control,
             |_, _| {},
+            |paused| {
+                on_phase(if paused {
+                    CatalogPhase::Paused
+                } else {
+                    CatalogPhase::Downloading
+                });
+            },
         )
         .await
     {
         let _ = std::fs::remove_file(&cab);
         return Err(err);
+    }
+    if control.is_some_and(|flags| flags.job_cancelled()) {
+        let _ = std::fs::remove_file(&cab);
+        return Err(AppError::new(ErrorCode::Cancelled));
     }
 
     on_phase(CatalogPhase::Verifying);
@@ -1591,6 +1626,9 @@ async fn install_inner(
 
     for cat in &prepared.cats {
         install::verify_any_authenticode(cat).await?;
+    }
+    if control.is_some_and(|flags| flags.job_cancelled()) {
+        return Err(AppError::new(ErrorCode::Cancelled));
     }
     tracing::info!(
         target: "catalog",
@@ -1636,6 +1674,7 @@ pub async fn install(
     hardware_ids: &[String],
     expected_version: &str,
     http: &Http,
+    control: Option<&crate::state::ControlFlags>,
     on_phase: &(dyn Fn(CatalogPhase) + Send + Sync),
 ) -> AppResult<CatalogInstallOutcome> {
     let dir = extract_dir(item_id);
@@ -1645,6 +1684,7 @@ pub async fn install(
         hardware_ids,
         expected_version,
         http,
+        control,
         on_phase,
         &dir,
     )
@@ -2328,7 +2368,7 @@ DriverVer=02/27/2026, 1.1.84.7627
         let http = Http::new().unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let result = runtime
-            .block_on(check(&hw, &[], &[], &http))
+            .block_on(check(&hw, &[], &[], &http, None))
             .expect("catalog check");
         eprintln!(
             "live catalog check: {} offer(s), {} up-to-date, checked ids {:?}",
@@ -2381,7 +2421,7 @@ DriverVer=02/27/2026, 1.1.84.7627
         let http = Http::new().unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let result = runtime
-            .block_on(check(&hw, &[], &[], &http))
+            .block_on(check(&hw, &[], &[], &http, None))
             .expect("catalog check");
         eprintln!("offers: {}", result.offers.len());
         for offer in &result.offers {
@@ -2428,7 +2468,9 @@ DriverVer=02/27/2026, 1.1.84.7627
                 DOWNLOAD_HOSTS,
                 &cab,
                 DownloadHeaders::default(),
+                None,
                 |_, _| {},
+                |_| {},
             ))
             .expect("download");
         let dir = root.join("files");

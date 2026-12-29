@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 
@@ -19,8 +20,11 @@ use crate::safety::{self, SafetyOutcome};
 use crate::state::{AppState, CachedItem, ItemAction};
 use crate::vendors;
 use crate::winget;
+use crate::winget::progress::{WingetProgress, WingetStage};
 use crate::winget::runner::WingetExit;
 use crate::wua::{self, WuaDescriptor, WuaPhase};
+
+const PAUSE_POLL: Duration = Duration::from_millis(100);
 
 /// UI/event sink for a job. The Tauri shell forwards events to the webview; tests record them.
 pub trait JobEvents: Send + Sync {
@@ -157,6 +161,45 @@ fn history_entries(queue: &[CachedItem], results: &[ItemResult]) -> Vec<HistoryE
         .collect()
 }
 
+fn cancelled_failure() -> ItemFailure {
+    ItemFailure {
+        status: ItemStatus::Cancelled,
+        error: Some(AppError::new(ErrorCode::Cancelled)),
+    }
+}
+
+fn failure_for(err: AppError) -> ItemFailure {
+    if err.code == ErrorCode::Cancelled {
+        cancelled_failure()
+    } else {
+        ItemFailure::failed(err)
+    }
+}
+
+/// Waits while the job is paused. Returns `Err(Cancelled)` when cancellation was requested.
+async fn wait_if_paused(
+    state: &AppState,
+    id: &str,
+    events: &dyn JobEvents,
+) -> Result<(), ItemFailure> {
+    if state.job_cancelled() {
+        return Err(cancelled_failure());
+    }
+    if !state.job_paused() {
+        return Ok(());
+    }
+    events.job(JobProgress::phase(id, JobPhase::Paused));
+    loop {
+        tokio::time::sleep(PAUSE_POLL).await;
+        if state.job_cancelled() {
+            return Err(cancelled_failure());
+        }
+        if !state.job_paused() {
+            return Ok(());
+        }
+    }
+}
+
 async fn run_item(
     state: &AppState,
     cached: &CachedItem,
@@ -165,9 +208,20 @@ async fn run_item(
     let id = cached.item.id.clone();
     match &cached.action {
         ItemAction::Winget { package_id, .. } => {
+            wait_if_paused(state, &id, events.as_ref()).await?;
             let events_lines = events.clone();
             let on_line = move |line: String| {
                 log(events_lines.as_ref(), &format!("[winget] {line}"));
+            };
+            let events_progress = events.clone();
+            let id_progress = id.clone();
+            let on_progress = move |progress: WingetProgress| {
+                let phase = match progress.stage {
+                    WingetStage::Downloading => JobPhase::Downloading,
+                    WingetStage::Verifying => JobPhase::Verifying,
+                    WingetStage::Installing => JobPhase::Installing,
+                };
+                events_progress.job(JobProgress::percent(&id_progress, phase, progress.percent));
             };
             log(events.as_ref(), &format!("winget: upgrading {package_id}"));
             events.job(JobProgress::message(
@@ -176,7 +230,7 @@ async fn run_item(
                 "wingetUpdating",
                 package_id,
             ));
-            let result = winget::runner::upgrade_package(package_id, &on_line).await;
+            let result = winget::runner::upgrade_package(package_id, &on_line, &on_progress).await;
             match result {
                 Ok(WingetExit::Success) => Ok(ItemOutcome {
                     reboot_required: false,
@@ -188,13 +242,14 @@ async fn run_item(
                 Ok(WingetExit::Failed) => Err(ItemFailure::failed(
                     AppError::new(ErrorCode::WingetInstallFailed).param("code", "unknown"),
                 )),
-                Err(err) => Err(ItemFailure::failed(err)),
+                Err(err) => Err(failure_for(err)),
             }
         }
         ItemAction::Wua {
             update_id,
             revision,
         } => {
+            wait_if_paused(state, &id, events.as_ref()).await?;
             let events_phase = events.clone();
             let id_phase = id.clone();
             let update_label = update_id.clone();
@@ -241,6 +296,7 @@ async fn run_item(
             let on_phase = move |phase: CatalogPhase| {
                 let job_phase = match phase {
                     CatalogPhase::Downloading => JobPhase::Downloading,
+                    CatalogPhase::Paused => JobPhase::Paused,
                     CatalogPhase::Verifying => JobPhase::Verifying,
                     CatalogPhase::Installing => JobPhase::Installing,
                 };
@@ -254,12 +310,19 @@ async fn run_item(
                 events.as_ref(),
                 &format!("microsoft update catalog: installing update {update_id}"),
             );
+            if let Err(err) =
+                install::ensure_disk_space(&paths::downloads_dir(), cached.item.size_bytes)
+            {
+                return Err(ItemFailure::failed(err));
+            }
+            let control = state.control();
             match catalog::install(
                 &id,
                 update_id,
                 hardware_ids,
                 &cached.item.available_version,
                 &state.http,
+                Some(&control),
                 &on_phase,
             )
             .await
@@ -267,7 +330,7 @@ async fn run_item(
                 Ok(outcome) => Ok(ItemOutcome {
                     reboot_required: outcome.reboot_required,
                 }),
-                Err(err) => Err(ItemFailure::failed(err)),
+                Err(err) => Err(failure_for(err)),
             }
         }
         ItemAction::Vendor {
@@ -277,8 +340,14 @@ async fn run_item(
             interactive,
             vendor,
         } => {
+            wait_if_paused(state, &id, events.as_ref()).await?;
             let hosts = vendors::allowed_hosts(*vendor);
             let dest = install::download_path(&id);
+            if let Err(err) =
+                install::ensure_disk_space(&paths::downloads_dir(), cached.item.size_bytes)
+            {
+                return Err(ItemFailure::failed(err));
+            }
             // AMD's download CDN redirects to a "Download-Incomplete" FAQ page unless a same-site
             // Referer is sent; the vendor-specific headers are applied to that download only.
             let headers = match vendor {
@@ -311,17 +380,42 @@ async fn run_item(
                     events_dl.job(JobProgress::phase(&id_dl, JobPhase::Downloading));
                 }
             };
+            let events_pause = events.clone();
+            let id_pause = id.clone();
+            let on_paused = move |paused: bool| {
+                events_pause.job(JobProgress::phase(
+                    &id_pause,
+                    if paused {
+                        JobPhase::Paused
+                    } else {
+                        JobPhase::Downloading
+                    },
+                ));
+            };
+            let control = state.control();
             let download_result = state
                 .http
-                .download_to_file(download_url, hosts, &dest, headers, on_progress)
+                .download_to_file(
+                    download_url,
+                    hosts,
+                    &dest,
+                    headers,
+                    Some(&control),
+                    on_progress,
+                    on_paused,
+                )
                 .await;
             let downloaded_bytes = match download_result {
                 Ok(bytes) => bytes,
                 Err(err) => {
                     remove_quietly(&dest);
-                    return Err(ItemFailure::failed(err));
+                    return Err(failure_for(err));
                 }
             };
+            if let Err(failure) = wait_if_paused(state, &id, events.as_ref()).await {
+                remove_quietly(&dest);
+                return Err(failure);
+            }
             log(
                 events.as_ref(),
                 &format!("downloaded {downloaded_bytes} bytes to {}", dest.display()),
@@ -361,6 +455,10 @@ async fn run_item(
                 }
             }
 
+            if let Err(failure) = wait_if_paused(state, &id, events.as_ref()).await {
+                remove_quietly(&dest);
+                return Err(failure);
+            }
             log(
                 events.as_ref(),
                 &format!(
@@ -446,10 +544,22 @@ pub async fn install_items(
     runtime: &dyn JobRuntime,
     events: Arc<dyn JobEvents>,
 ) -> AppResult<InstallSummary> {
+    let _job_guard = state.begin_job()?;
+    install_items_locked(state, ids, runtime, events).await
+}
+
+/// Like [`install_items`], but assumes the caller already holds the job slot (used when one
+/// command runs local and elevated work under a single job guard, or when the background worker
+/// already acquired it).
+pub async fn install_items_locked(
+    state: &AppState,
+    ids: Vec<String>,
+    runtime: &dyn JobRuntime,
+    events: Arc<dyn JobEvents>,
+) -> AppResult<InstallSummary> {
     if ids.is_empty() {
         return Err(AppError::new(ErrorCode::InvalidRequest));
     }
-    let _job_guard = state.begin_job()?;
 
     // The restart banner must reflect this job only: remember whether Windows was already waiting
     // for a restart before anything was installed, because stale pending flags are common.
@@ -521,9 +631,25 @@ pub async fn install_items(
     let mut driver_part_stopped = false;
     tracing::info!("install job started with {} item(s)", queue.len());
 
-    for cached in queue {
+    let mut index = 0;
+    while index < queue.len() {
+        if state.job_cancelled() {
+            break;
+        }
+        let cached = &queue[index];
         let id = cached.item.id.clone();
         let is_driver = cached.item.kind == ItemKind::Driver;
+
+        if state.job_paused() {
+            events.job(JobProgress::phase(&id, JobPhase::Paused));
+            while state.job_paused() && !state.job_cancelled() {
+                tokio::time::sleep(PAUSE_POLL).await;
+            }
+            if state.job_cancelled() {
+                break;
+            }
+        }
+
         if is_driver && (drivers_blocked || driver_part_stopped) {
             let reason = if driver_part_stopped {
                 "a previous driver update requested a restart"
@@ -542,6 +668,7 @@ pub async fn install_items(
             events.job(JobProgress::phase(&id, JobPhase::Skipped));
             events.item_finished(&result);
             status_by_id.insert(id, result);
+            index += 1;
             continue;
         }
 
@@ -551,7 +678,7 @@ pub async fn install_items(
             &format!("installing: {}", cached.item.name),
         );
         events.job(JobProgress::phase(&id, JobPhase::Preparing));
-        match runtime.run_item(state, &cached, events.clone()).await {
+        match runtime.run_item(state, cached, events.clone()).await {
             Ok(outcome) => {
                 log(events.as_ref(), &format!("done: {}", cached.item.name));
                 events.job(JobProgress::phase(&id, JobPhase::Done));
@@ -577,17 +704,21 @@ pub async fn install_items(
                 }
             }
             Err(failure) => {
-                let phase = if failure.status == ItemStatus::Skipped {
-                    JobPhase::Skipped
-                } else {
-                    JobPhase::Failed
+                let phase = match failure.status {
+                    ItemStatus::Skipped => JobPhase::Skipped,
+                    ItemStatus::Cancelled => JobPhase::Cancelled,
+                    _ => JobPhase::Failed,
                 };
-                match &failure.error {
-                    Some(err) => log(
+                match (&failure.error, failure.status) {
+                    (Some(err), ItemStatus::Cancelled) => log(
+                        events.as_ref(),
+                        &format!("cancelled: {}: {err}", cached.item.name),
+                    ),
+                    (Some(err), _) => log(
                         events.as_ref(),
                         &format!("failed: {}: {err}", cached.item.name),
                     ),
-                    None => log(
+                    (None, _) => log(
                         events.as_ref(),
                         &format!(
                             "skipped: {} (already up to date or pinned)",
@@ -605,7 +736,37 @@ pub async fn install_items(
                 };
                 events.item_finished(&result);
                 status_by_id.insert(id, result);
+                if failure.status == ItemStatus::Cancelled {
+                    index += 1;
+                    break;
+                }
             }
+        }
+        index += 1;
+    }
+
+    // Items that never started because the user cancelled are reported as cancelled too.
+    if index < queue.len() {
+        log(
+            events.as_ref(),
+            "job cancelled; remaining items were not installed",
+        );
+        for cached in queue.iter().skip(index) {
+            let id = cached.item.id.clone();
+            if status_by_id.contains_key(&id) {
+                continue;
+            }
+            let error = AppError::new(ErrorCode::Cancelled);
+            let mut progress = JobProgress::phase(&id, JobPhase::Cancelled);
+            progress.error = Some(error.clone());
+            events.job(progress);
+            let result = ItemResult {
+                id: id.clone(),
+                status: ItemStatus::Cancelled,
+                error: Some(error),
+            };
+            events.item_finished(&result);
+            status_by_id.insert(id, result);
         }
     }
 
@@ -685,6 +846,7 @@ mod tests {
         outcomes: Mutex<HashMap<String, Result<ItemOutcome, ItemFailure>>>,
         calls: Mutex<Vec<String>>,
         history: Mutex<Vec<HistoryEntry>>,
+        cancel_on_call: Mutex<Option<usize>>,
     }
 
     impl StubRuntime {
@@ -693,6 +855,11 @@ mod tests {
                 reboots: Mutex::new(values.into_iter().collect()),
                 ..Self::default()
             }
+        }
+
+        fn cancelling_on_call(self, call: usize) -> Self {
+            *self.cancel_on_call.lock().unwrap() = Some(call);
+            self
         }
 
         fn with_safety(self, result: AppResult<SafetyOutcome>) -> Self {
@@ -732,11 +899,18 @@ mod tests {
 
         fn run_item<'a>(
             &'a self,
-            _state: &'a AppState,
+            state: &'a AppState,
             cached: &'a CachedItem,
             events: Arc<dyn JobEvents>,
         ) -> BoxFuture<'a, Result<ItemOutcome, ItemFailure>> {
-            self.calls.lock().unwrap().push(cached.item.id.clone());
+            let call_index = {
+                let mut calls = self.calls.lock().unwrap();
+                calls.push(cached.item.id.clone());
+                calls.len()
+            };
+            if *self.cancel_on_call.lock().unwrap() == Some(call_index) {
+                state.cancel_job();
+            }
             events.log(&format!("stub: installing {}", cached.item.id));
             let outcome = self
                 .outcomes
@@ -767,6 +941,7 @@ mod tests {
                     "software".into()
                 },
                 name: format!("Item {id}"),
+                publisher: None,
                 installed_version: Some("1.0".into()),
                 available_version: "2.0".into(),
                 release_date: None,
@@ -991,5 +1166,119 @@ mod tests {
         );
         assert_eq!(history[0].from_version.as_deref(), Some("1.0"));
         assert_eq!(history[0].to_version, "2.0");
+    }
+
+    #[tokio::test]
+    async fn cancelling_after_first_item_marks_remaining_items_cancelled() {
+        let state = state_with(vec![
+            cached("app1", ItemKind::Software, Source::Winget),
+            cached("app2", ItemKind::Software, Source::Winget),
+            cached("drv", ItemKind::Driver, Source::Nvidia),
+        ]);
+        let runtime = StubRuntime::default().cancelling_on_call(1);
+        let events = Arc::new(RecordingEvents::default());
+        let summary = install_items(
+            &state,
+            ids(&["app1", "app2", "drv"]),
+            &runtime,
+            events.clone(),
+        )
+        .await
+        .unwrap();
+        let statuses: Vec<(String, ItemStatus)> = summary
+            .results
+            .iter()
+            .map(|result| (result.id.clone(), result.status))
+            .collect();
+        assert_eq!(
+            statuses,
+            vec![
+                ("app1".to_string(), ItemStatus::Done),
+                ("app2".to_string(), ItemStatus::Cancelled),
+                ("drv".to_string(), ItemStatus::Cancelled),
+            ]
+        );
+        // Only the first item was started; the rest never reached the runtime.
+        assert_eq!(*runtime.calls.lock().unwrap(), vec!["app1".to_string()]);
+        let finished = events.finished.lock().unwrap();
+        assert_eq!(
+            finished
+                .iter()
+                .filter(|result| result.status == ItemStatus::Cancelled)
+                .count(),
+            2
+        );
+        let jobs = events.jobs.lock().unwrap();
+        assert_eq!(
+            jobs.iter()
+                .filter(|progress| progress.phase == JobPhase::Cancelled)
+                .count(),
+            2
+        );
+        // History records the cancelled items too.
+        let history = runtime.history.lock().unwrap();
+        assert!(history
+            .iter()
+            .any(|entry| entry.item_id == "app2" && entry.status == ItemStatus::Cancelled));
+        assert!(events
+            .logs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|line| line.contains("job cancelled; remaining items were not installed")));
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_item_failure_stops_the_queue() {
+        let state = state_with(vec![
+            cached("app1", ItemKind::Software, Source::Winget),
+            cached("app2", ItemKind::Software, Source::Winget),
+        ]);
+        let runtime = StubRuntime::default().with_outcome("app1", Err(cancelled_failure()));
+        let events = Arc::new(RecordingEvents::default());
+        let summary = install_items(&state, ids(&["app1", "app2"]), &runtime, events)
+            .await
+            .unwrap();
+        assert_eq!(summary.results[0].status, ItemStatus::Cancelled);
+        assert_eq!(
+            summary.results[0].error.as_ref().map(|err| err.code),
+            Some(ErrorCode::Cancelled)
+        );
+        assert_eq!(summary.results[1].status, ItemStatus::Cancelled);
+        assert_eq!(*runtime.calls.lock().unwrap(), vec!["app1".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn wait_if_paused_blocks_until_resumed_and_honours_cancellation() {
+        let state = AppState::new(Http::new().expect("http"));
+        let _guard = state.begin_job().expect("job");
+        let events = RecordingEvents::default();
+
+        state.set_job_paused(true);
+        let timeout = std::time::Duration::from_millis(150);
+        let (result, _) = tokio::join!(wait_if_paused(&state, "app", &events), async {
+            tokio::time::sleep(timeout).await;
+            state.set_job_paused(false);
+        });
+        assert!(result.is_ok());
+        assert!(events
+            .jobs
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|progress| progress.phase == JobPhase::Paused));
+
+        // Cancelling while paused returns a Cancelled failure immediately.
+        state.set_job_paused(true);
+        let (cancelled, _) = tokio::join!(wait_if_paused(&state, "app", &events), async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            state.cancel_job();
+        });
+        let failure = cancelled.unwrap_err();
+        assert_eq!(failure.status, ItemStatus::Cancelled);
+        assert_eq!(
+            failure.error.as_ref().map(|err| err.code),
+            Some(ErrorCode::Cancelled)
+        );
     }
 }

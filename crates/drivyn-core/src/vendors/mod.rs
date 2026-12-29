@@ -45,6 +45,7 @@ impl Offer {
             source: self.source,
             category: self.category.clone(),
             name: self.name.clone(),
+            publisher: None,
             installed_version: Some(self.installed_version.clone()),
             available_version: self.available_version.clone(),
             release_date: self.release_date.clone(),
@@ -132,29 +133,16 @@ pub fn allowed_hosts(vendor: Vendor) -> &'static [&'static str] {
     }
 }
 
-/// Runs the vendor adapters that are relevant for this machine. Each result carries the source
-/// it belongs to so the orchestrator can report partial failures.
-pub async fn check_all(hw: &Hardware, http: &Http) -> Vec<(Source, AppResult<VendorCheck>)> {
-    let mut results = Vec::new();
-    if hw.has_gpu_of(Vendor::Nvidia) {
-        results.push((
-            Source::Nvidia,
-            nvidia::check(hw, http).await.map_err(vendor_unavailable),
-        ));
-    }
-    if hw.has_amd_platform() {
-        results.push((
-            Source::Amd,
-            amd::check(hw, http).await.map_err(vendor_unavailable),
-        ));
-    }
-    if hw.has_intel_platform() {
-        results.push((
-            Source::Intel,
-            intel::check(hw, http).await.map_err(vendor_unavailable),
-        ));
-    }
-    results
+/// Runs one dedicated vendor adapter (NVIDIA, AMD or Intel). The caller decides which sources
+/// are enabled and can run independent adapters concurrently.
+pub async fn check_source(source: Source, hw: &Hardware, http: &Http) -> AppResult<VendorCheck> {
+    let result = match source {
+        Source::Nvidia => nvidia::check(hw, http).await,
+        Source::Amd => amd::check(hw, http).await,
+        Source::Intel => intel::check(hw, http).await,
+        _ => Ok(VendorCheck::default()),
+    };
+    result.map_err(vendor_unavailable)
 }
 
 #[cfg(test)]

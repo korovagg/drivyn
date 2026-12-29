@@ -5,7 +5,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 
 use crate::decode;
@@ -13,11 +13,13 @@ use crate::errors::{AppError, AppResult, ErrorCode};
 use crate::winget::parse::{
     parse_installed_rows, parse_upgrade_rows, WingetInstalledRow, WingetRow,
 };
+use crate::winget::progress::{looks_like_progress, ProgressParser, WingetProgress};
 
 /// Do not flash a console window when spawning console tools.
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub const SCAN_TIMEOUT: Duration = Duration::from_secs(180);
+pub const SHOW_TIMEOUT: Duration = Duration::from_secs(30);
 pub const UPGRADE_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 // WinGet HRESULT codes, see doc/windows/package-manager/winget/returnCodes.md in microsoft/winget-cli.
@@ -263,35 +265,102 @@ pub async fn list_installed() -> AppResult<Vec<WingetInstalledRow>> {
     ))
 }
 
+/// Runs `winget show` for one package and returns its raw output (for publisher / release notes).
+pub async fn show_package(package_id: &str) -> AppResult<String> {
+    if package_id.trim().is_empty() || package_id.starts_with('-') {
+        return Err(AppError::with_detail(
+            ErrorCode::InvalidRequest,
+            format!("invalid winget package id: {package_id:?}"),
+        ));
+    }
+    let winget = find_winget().ok_or_else(|| AppError::new(ErrorCode::WingetNotFound))?;
+    let out = run_capture(
+        &winget,
+        &[
+            "show",
+            "--id",
+            package_id,
+            "-e",
+            "--source",
+            "winget",
+            "--disable-interactivity",
+            "--accept-source-agreements",
+        ],
+        SHOW_TIMEOUT,
+    )
+    .await?;
+    if out.code == Some(0) {
+        Ok(out.stdout)
+    } else {
+        let detail = tail_of_text(&format!("{}\n{}", out.stdout, out.stderr), 400);
+        Err(AppError::with_detail(
+            ErrorCode::WingetScanFailed,
+            format!("winget show exited with code {:?}: {detail}", out.code),
+        ))
+    }
+}
+
+fn emit_line(
+    line: String,
+    on_line: &(dyn Fn(String) + Send + Sync),
+    on_progress: &(dyn Fn(WingetProgress) + Send + Sync),
+    parser: &Mutex<ProgressParser>,
+    collected: &Mutex<Vec<String>>,
+) {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    let progress = parser.lock().ok().and_then(|mut guard| guard.feed(trimmed));
+    if let Some(progress) = progress {
+        on_progress(progress);
+    }
+    if looks_like_progress(trimmed) {
+        return;
+    }
+    tracing::info!(target: "winget", "{}", trimmed);
+    if let Ok(mut guard) = collected.lock() {
+        if guard.len() < 400 {
+            guard.push(trimmed.to_string());
+        }
+    }
+    on_line(trimmed.to_string());
+}
+
+/// Reads a stream line by line, treating both `\n` and `\r` as line separators (winget rewrites
+/// its progress bar in place with carriage returns) and reports progress updates.
 async fn pump_lines<R: AsyncRead + Unpin>(
     reader: Option<R>,
     on_line: &(dyn Fn(String) + Send + Sync),
+    on_progress: &(dyn Fn(WingetProgress) + Send + Sync),
+    parser: &Mutex<ProgressParser>,
     collected: Arc<Mutex<Vec<String>>>,
 ) {
-    let Some(reader) = reader else {
+    let Some(mut reader) = reader else {
         return;
     };
-    let mut reader = BufReader::new(reader);
-    let mut buf = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let mut line = Vec::new();
     loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf).await {
+        let read = match reader.read(&mut chunk).await {
             Ok(0) | Err(_) => break,
-            Ok(_) => {
-                let text = decode::decode_console_bytes(&buf);
-                let line = text.trim_end_matches(['\r', '\n']).to_string();
-                if line.trim().is_empty() {
-                    continue;
+            Ok(read) => read,
+        };
+        for &byte in &chunk[..read] {
+            if byte == b'\n' || byte == b'\r' {
+                if !line.is_empty() {
+                    let bytes = std::mem::take(&mut line);
+                    let text = decode::decode_console_bytes(&bytes);
+                    emit_line(text, on_line, on_progress, parser, collected.as_ref());
                 }
-                tracing::info!(target: "winget", "{}", line);
-                if let Ok(mut guard) = collected.lock() {
-                    if guard.len() < 400 {
-                        guard.push(line.clone());
-                    }
-                }
-                on_line(line);
+            } else {
+                line.push(byte);
             }
         }
+    }
+    if !line.is_empty() {
+        let text = decode::decode_console_bytes(&line);
+        emit_line(text, on_line, on_progress, parser, collected.as_ref());
     }
 }
 
@@ -328,10 +397,12 @@ pub fn winget_failure_error(code: Option<i32>, detail_tail: &str) -> AppError {
 }
 
 /// Runs `winget upgrade --id <package_id>` unattended. Output lines are streamed to `on_line`
-/// and to the log. Returns the classified outcome, or an error for a failed upgrade.
+/// and to the log, parsed download/verify/install progress is reported to `on_progress`.
+/// Returns the classified outcome, or an error for a failed upgrade.
 pub async fn upgrade_package(
     package_id: &str,
     on_line: &(dyn Fn(String) + Send + Sync),
+    on_progress: &(dyn Fn(WingetProgress) + Send + Sync),
 ) -> AppResult<WingetExit> {
     if package_id.trim().is_empty() || package_id.starts_with('-') {
         return Err(AppError::with_detail(
@@ -361,11 +432,12 @@ pub async fn upgrade_package(
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let collected = Arc::new(Mutex::new(Vec::new()));
+    let parser = Mutex::new(ProgressParser::default());
 
     let result = tokio::time::timeout(UPGRADE_TIMEOUT, async {
         let (_, _, status) = tokio::join!(
-            pump_lines(stdout, on_line, collected.clone()),
-            pump_lines(stderr, on_line, collected.clone()),
+            pump_lines(stdout, on_line, on_progress, &parser, collected.clone()),
+            pump_lines(stderr, on_line, on_progress, &parser, collected.clone()),
             child.wait()
         );
         status

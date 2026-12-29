@@ -52,6 +52,12 @@ Relevant fields of `IDS[0].downloadInfo`:
 WHQL DCH drivers (the same package for both OS families). Downloads come from `*.nvidia.com` and
 are allowed by the adapter's host allowlist.
 
+Older GPUs that never received DCH drivers (for example GeForce 9500 GT, `pfid=307`) make the
+`dch=1` lookup return `Success: 0` / `DriverDownloadIDNotFound`. In that case the adapter retries
+the same lookup with `dch=0` and offers the newest non-DCH WHQL driver (342.01 for the 9500 GT).
+For cards with no driver at all the adapter reports `VendorUnavailable` ("Could not check
+NVIDIA").
+
 ## Installed version mapping
 
 Windows reports the driver as `32.0.15.8278` (WMI `Win32_VideoController.DriverVersion`). NVIDIA's
@@ -65,6 +71,7 @@ marketing version is the last five digits of the two trailing components: `15` +
 | `31.0.15.5222` | `552.22` |
 | `32.0.16.2147` | `621.47` |
 | `30.0.14.7111` | `471.11` |
+| `9.18.13.4201` | `342.01` (legacy non-DCH) |
 
 ## Installation
 
@@ -79,3 +86,6 @@ downloaded file is checked with PowerShell `Get-AuthenticodeSignature` before la
   does not offer a channel choice.
 - Notebook GPUs rely on the OEM variant names present in the lookup list; unknown variants are
   skipped.
+- Legacy (non-DCH) drivers are the last package NVIDIA published for those cards (for example
+  342.01 from 2016); Drivyn offers them when the installed driver is older and marks the card up
+  to date when it is already installed.

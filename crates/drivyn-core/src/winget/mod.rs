@@ -1,12 +1,18 @@
 //! Software updates via the `winget` CLI.
 
+pub mod details;
 pub mod parse;
+pub mod progress;
 pub mod runner;
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, OnceLock};
+
+use futures_util::StreamExt;
 
 use crate::errors::AppResult;
 use crate::model::{InstallKind, ItemKind, Source, UpToDateItem, UpdateItem};
+use details::WingetDetails;
 use parse::{WingetInstalledRow, WingetRow};
 
 pub const ID_PREFIX: &str = "winget:";
@@ -96,6 +102,7 @@ pub fn rows_to_items(rows: Vec<WingetRow>) -> Vec<UpdateItem> {
             source: Source::Winget,
             category: "software".to_string(),
             name: row.name,
+            publisher: None,
             installed_version: row.installed_version,
             available_version: row.available_version,
             release_date: None,
@@ -104,6 +111,101 @@ pub fn rows_to_items(rows: Vec<WingetRow>) -> Vec<UpdateItem> {
             install_kind: InstallKind::Winget,
         })
         .collect()
+}
+
+const DETAILS_CONCURRENCY: usize = 4;
+
+fn details_cache() -> &'static Mutex<HashMap<String, WingetDetails>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, WingetDetails>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+async fn fetch_package_details(package_id: &str, version: &str) -> Option<WingetDetails> {
+    let key = format!("{package_id}@{version}");
+    if let Ok(cache) = details_cache().lock() {
+        if let Some(hit) = cache.get(&key) {
+            return Some(hit.clone());
+        }
+    }
+    let cache_file = crate::paths::cache_dir()
+        .join("winget-details")
+        .join(format!(
+            "{}-{}.json",
+            crate::install::sanitize_file_stem(package_id),
+            crate::install::sanitize_file_stem(version)
+        ));
+    if let Ok(raw) = std::fs::read_to_string(&cache_file) {
+        if let Ok(details) = serde_json::from_str::<WingetDetails>(&raw) {
+            if !details.is_empty() {
+                if let Ok(mut cache) = details_cache().lock() {
+                    cache.insert(key, details.clone());
+                }
+                return Some(details);
+            }
+        }
+    }
+    let output = runner::show_package(package_id).await.ok()?;
+    let details = details::parse_show_output(&output);
+    if details.is_empty() {
+        return None;
+    }
+    if let Err(err) =
+        std::fs::create_dir_all(cache_file.parent().unwrap_or(&crate::paths::cache_dir()))
+    {
+        tracing::debug!(target: "winget", "cannot create winget details cache: {err}");
+    } else if let Ok(json) = serde_json::to_string(&details) {
+        if let Err(err) = std::fs::write(&cache_file, json) {
+            tracing::debug!(target: "winget", "cannot write winget details cache: {err}");
+        }
+    }
+    if let Ok(mut cache) = details_cache().lock() {
+        cache.insert(key, details.clone());
+    }
+    Some(details)
+}
+
+/// Applies parsed `winget show` details to one update item.
+pub fn apply_details_to_item(item: &mut UpdateItem, details: &WingetDetails) {
+    if item.publisher.is_none() {
+        item.publisher = details.publisher.clone();
+    }
+    if item.details_url.is_none() {
+        item.details_url = details.details_url().map(str::to_string);
+    }
+    if item.release_date.is_none() {
+        item.release_date = details.release_date.clone();
+    }
+}
+
+/// Fetches publisher / release notes / release date for the given winget update items (bounded
+/// concurrency). Failures are ignored so a slow or missing `winget show` never blocks a scan.
+async fn enrich_with_details(items: &mut [UpdateItem]) {
+    let targets: Vec<(usize, String, String)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(index, item)| {
+            let package_id = package_id_from_item_id(&item.id)?.to_string();
+            Some((index, package_id, item.available_version.clone()))
+        })
+        .collect();
+    if targets.is_empty() {
+        return;
+    }
+    let fut = targets
+        .into_iter()
+        .map(|(index, package_id, version)| async move {
+            let details = fetch_package_details(&package_id, &version).await;
+            (index, details)
+        });
+    let results: Vec<(usize, Option<WingetDetails>)> = futures_util::stream::iter(fut)
+        .buffer_unordered(DETAILS_CONCURRENCY)
+        .collect()
+        .await;
+    for (index, details) in results {
+        if let (Some(item), Some(details)) = (items.get_mut(index), details) {
+            apply_details_to_item(item, &details);
+        }
+    }
 }
 
 /// Extracts the winget package id from an item id (`winget:<PackageId>`).
@@ -255,7 +357,8 @@ fn apply_install_dates(up_to_date: &mut [UpToDateItem]) {
 /// and a failure of the second call never hides the available updates.
 pub async fn check() -> AppResult<WingetScan> {
     let rows = runner::list_upgrades().await?;
-    let items = rows_to_items(rows);
+    let mut items = rows_to_items(rows);
+    enrich_with_details(&mut items).await;
     let update_ids: HashSet<String> = items
         .iter()
         .filter_map(|item| package_id_from_item_id(&item.id).map(str::to_string))

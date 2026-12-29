@@ -3,24 +3,60 @@
 //! (driver/program installation, backup restore, reboot) and streams NDJSON messages over a
 //! named pipe.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::{ClientOptions, ServerOptions};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, WriteHalf};
+use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::errors::{AppError, AppResult, ErrorCode};
-use crate::helper::{self, HelperMessage, HelperRequest};
+use crate::helper::{self, HelperControl, HelperMessage, HelperRequest};
 use crate::http::Http;
 use crate::job::{self, JobEvents};
 use crate::model::{InstallSummary, ItemResult, JobProgress, SafetyReport};
-use crate::state::{AppState, CachedItem};
-use crate::{backups, paths};
+use crate::state::{AppState, CachedItem, ControlFlags};
+use crate::{backups, install, paths};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(120);
 /// HRESULT_FROM_WIN32(ERROR_CANCELLED): the user declined the UAC prompt.
 const HRESULT_CANCELLED: i32 = 0x8007_04C7u32 as i32;
+
+/// Holds the control channel to the currently running elevated helper, so cancel/pause commands
+/// can reach it while it executes a job.
+#[derive(Default)]
+pub struct HelperControlState {
+    sender: Mutex<Option<UnboundedSender<HelperControl>>>,
+}
+
+impl HelperControlState {
+    pub fn send(&self, control: HelperControl) {
+        if let Ok(guard) = self.sender.lock() {
+            if let Some(sender) = guard.as_ref() {
+                let _ = sender.send(control);
+            }
+        }
+    }
+
+    fn install(&self, sender: UnboundedSender<HelperControl>) -> ControlSenderGuard<'_> {
+        if let Ok(mut guard) = self.sender.lock() {
+            *guard = Some(sender);
+        }
+        ControlSenderGuard { state: self }
+    }
+}
+
+struct ControlSenderGuard<'a> {
+    state: &'a HelperControlState,
+}
+
+impl Drop for ControlSenderGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.state.sender.lock() {
+            *guard = None;
+        }
+    }
+}
 
 /// Starts the elevated helper with `runas` and returns its process id.
 fn launch_elevated_helper(pipe_name: &str) -> AppResult<u32> {
@@ -99,9 +135,37 @@ fn pipe_client_pid(server: &tokio::net::windows::named_pipe::NamedPipeServer) ->
     Ok(pid)
 }
 
+async fn write_loop(
+    mut write_half: WriteHalf<NamedPipeServer>,
+    request_line: String,
+    mut controls: tokio::sync::mpsc::UnboundedReceiver<HelperControl>,
+) {
+    if write_half.write_all(request_line.as_bytes()).await.is_err() {
+        return;
+    }
+    let _ = write_half.flush().await;
+    while let Some(control) = controls.recv().await {
+        let Some(line) = helper::encode_line(&control) else {
+            continue;
+        };
+        if write_half.write_all(line.as_bytes()).await.is_err() {
+            return;
+        }
+        if write_half.write_all(b"\n").await.is_err() {
+            return;
+        }
+        let _ = write_half.flush().await;
+    }
+}
+
 /// Launches the helper, sends one request and forwards non-terminal messages until the helper
-/// replies with a terminal message (or an error).
-async fn call_helper<F>(request: HelperRequest, mut on_message: F) -> AppResult<HelperMessage>
+/// replies with a terminal message (or an error). While the helper runs, control messages
+/// (cancel/pause/resume) can be sent over the same pipe through `control`.
+async fn call_helper<F>(
+    request: HelperRequest,
+    control: Option<&HelperControlState>,
+    mut on_message: F,
+) -> AppResult<HelperMessage>
 where
     F: FnMut(HelperMessage),
 {
@@ -150,7 +214,7 @@ where
         ));
     }
 
-    let (read_half, mut write_half) = tokio::io::split(server);
+    let (read_half, write_half) = tokio::io::split(server);
     let mut line = serde_json::to_string(&request).map_err(|err| {
         AppError::with_detail(
             ErrorCode::Internal,
@@ -158,41 +222,45 @@ where
         )
     })?;
     line.push('\n');
-    write_half.write_all(line.as_bytes()).await.map_err(|err| {
-        AppError::with_detail(
-            ErrorCode::HelperUnavailable,
-            format!("cannot send the request to the helper: {err}"),
-        )
-    })?;
-    let _ = write_half.flush().await;
 
-    let mut reader = BufReader::new(read_half);
-    let mut buffer = String::new();
-    loop {
-        buffer.clear();
-        let read = reader.read_line(&mut buffer).await.map_err(|err| {
-            AppError::with_detail(
-                ErrorCode::HelperUnavailable,
-                format!("helper connection failed: {err}"),
-            )
-        })?;
-        if read == 0 {
-            return Err(AppError::with_detail(
-                ErrorCode::HelperUnavailable,
-                "helper closed the connection unexpectedly",
-            ));
-        }
-        let Some(message) = helper::parse_message(buffer.trim_end()) else {
-            continue;
-        };
-        if message.is_terminal() {
-            return match message {
-                HelperMessage::Error { error } => Err(error),
-                other => Ok(other),
+    let (control_tx, control_rx) = tokio::sync::mpsc::unbounded_channel();
+    let control_guard = control.map(|state| state.install(control_tx));
+    let writer = tokio::spawn(write_loop(write_half, line, control_rx));
+
+    let result = async {
+        let mut reader = BufReader::new(read_half);
+        let mut buffer = String::new();
+        loop {
+            buffer.clear();
+            let read = reader.read_line(&mut buffer).await.map_err(|err| {
+                AppError::with_detail(
+                    ErrorCode::HelperUnavailable,
+                    format!("helper connection failed: {err}"),
+                )
+            })?;
+            if read == 0 {
+                return Err(AppError::with_detail(
+                    ErrorCode::HelperUnavailable,
+                    "helper closed the connection unexpectedly",
+                ));
+            }
+            let Some(message) = helper::parse_message(buffer.trim_end()) else {
+                continue;
             };
+            if message.is_terminal() {
+                return match message {
+                    HelperMessage::Error { error } => Err(error),
+                    other => Ok(other),
+                };
+            }
+            on_message(message);
         }
-        on_message(message);
     }
+    .await;
+
+    drop(control_guard);
+    writer.abort();
+    result
 }
 
 /// Runs an install job in the elevated helper and forwards its events to the UI.
@@ -200,9 +268,10 @@ pub async fn install_items(
     items: Vec<CachedItem>,
     ids: Vec<String>,
     events: Arc<dyn JobEvents>,
+    control: &HelperControlState,
 ) -> AppResult<InstallSummary> {
     let request = HelperRequest::InstallItems { items, ids };
-    let reply = call_helper(request, |message| match message {
+    let reply = call_helper(request, Some(control), |message| match message {
         HelperMessage::Job { progress } => events.job(progress),
         HelperMessage::ItemFinished { result } => events.item_finished(&result),
         HelperMessage::Safety { report } => events.safety(&report),
@@ -222,9 +291,10 @@ pub async fn install_items(
     }
 }
 
-/// Restores a driver backup snapshot in the elevated helper.
-pub async fn restore_driver_backup(name: String) -> AppResult<()> {
-    let reply = call_helper(HelperRequest::RestoreDriverBackup { name }, |_| {}).await?;
+/// Restores a driver backup snapshot (or one `.inf` from it) in the elevated helper.
+pub async fn restore_driver_backup(name: String, inf: Option<String>) -> AppResult<()> {
+    let request = HelperRequest::RestoreDriverBackup { name, inf };
+    let reply = call_helper(request, None, |_| {}).await?;
     match reply {
         HelperMessage::RestoreFinished => Ok(()),
         _ => Err(AppError::with_detail(
@@ -236,7 +306,7 @@ pub async fn restore_driver_backup(name: String) -> AppResult<()> {
 
 /// Restarts Windows from the elevated helper.
 pub async fn reboot_now() -> AppResult<()> {
-    let reply = call_helper(HelperRequest::RebootNow, |_| {}).await?;
+    let reply = call_helper(HelperRequest::RebootNow, None, |_| {}).await?;
     match reply {
         HelperMessage::RebootFinished => Ok(()),
         _ => Err(AppError::with_detail(
@@ -406,6 +476,28 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
         AppError::with_detail(ErrorCode::InvalidRequest, "invalid helper request")
     })?;
 
+    // Control messages (cancel / pause / resume) can arrive on the same pipe while the job runs.
+    let flags = ControlFlags::default();
+    let reader_flags = flags.clone();
+    let control_reader = tokio::spawn(async move {
+        let mut buffer = String::new();
+        loop {
+            buffer.clear();
+            match reader.read_line(&mut buffer).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if let Some(control) = helper::parse_control(buffer.trim_end()) {
+                        match control {
+                            HelperControl::Cancel => reader_flags.cancel_job(),
+                            HelperControl::Pause => reader_flags.set_job_paused(true),
+                            HelperControl::Resume => reader_flags.set_job_paused(false),
+                        }
+                    }
+                }
+            }
+        }
+    });
+
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     let writer = tokio::spawn(async move {
         let mut out = write_half;
@@ -422,9 +514,13 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
 
     match request {
         HelperRequest::InstallItems { items, ids } => {
+            let _ = tokio::task::spawn_blocking(|| {
+                install::cleanup_downloads_dir(&paths::downloads_dir())
+            })
+            .await;
             let result = async {
                 let http = Http::new()?;
-                let state = AppState::new(http);
+                let state = AppState::new_with_control(http, flags.clone());
                 state.replace_cache(items);
                 let events: Arc<dyn JobEvents> = Arc::new(PipeEvents { tx: tx.clone() });
                 job::install_items(&state, ids, &job::RealRuntime, events).await
@@ -435,17 +531,20 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
                 Err(error) => send_message(&tx, HelperMessage::Error { error }),
             }
         }
-        HelperRequest::RestoreDriverBackup { name } => {
+        HelperRequest::RestoreDriverBackup { name, inf } => {
             let root = paths::backups_dir();
-            let result = tokio::task::spawn_blocking(move || backups::restore_backup(&root, &name))
-                .await
-                .map_err(|err| {
-                    AppError::with_detail(
-                        ErrorCode::Internal,
-                        format!("driver restore task failed: {err}"),
-                    )
-                })
-                .and_then(|result| result);
+            let result = tokio::task::spawn_blocking(move || match inf {
+                Some(inf) => backups::restore_backup_driver(&root, &name, &inf),
+                None => backups::restore_backup(&root, &name),
+            })
+            .await
+            .map_err(|err| {
+                AppError::with_detail(
+                    ErrorCode::Internal,
+                    format!("driver restore task failed: {err}"),
+                )
+            })
+            .and_then(|result| result);
             match result {
                 Ok(()) => send_message(&tx, HelperMessage::RestoreFinished),
                 Err(error) => send_message(&tx, HelperMessage::Error { error }),
@@ -467,6 +566,7 @@ async fn helper_session(pipe_name: &str) -> AppResult<()> {
         }
     }
 
+    control_reader.abort();
     drop(tx);
     let _ = writer.await;
     Ok(())

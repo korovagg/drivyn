@@ -46,6 +46,78 @@ pub fn download_path(item_id: &str) -> PathBuf {
     crate::paths::downloads_dir().join(format!("{}.exe", sanitize_file_stem(item_id)))
 }
 
+/// Extra headroom required next to an advertised download size (extraction, temporary files).
+pub const DOWNLOAD_SPACE_MARGIN_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Formats a byte count for error messages ("640 MB", "1.2 GB").
+pub fn format_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let value = bytes as f64;
+    if value >= GB {
+        format!("{:.1} GB", value / GB)
+    } else if value >= MB {
+        format!("{:.0} MB", value / MB)
+    } else if value >= KB {
+        format!("{:.0} KB", value / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// Fails with [`ErrorCode::InsufficientDiskSpace`] when the volume that contains `dir` cannot fit
+/// a download of `size` plus [`DOWNLOAD_SPACE_MARGIN_BYTES`]. Unknown sizes are not checked.
+pub fn ensure_disk_space(dir: &Path, size: Option<u64>) -> AppResult<()> {
+    let Some(size) = size.filter(|size| *size > 0) else {
+        return Ok(());
+    };
+    let required = size.saturating_add(DOWNLOAD_SPACE_MARGIN_BYTES);
+    let Some(available) = crate::paths::free_disk_space(dir) else {
+        return Ok(());
+    };
+    if available < required {
+        return Err(AppError::with_detail(
+            ErrorCode::InsufficientDiskSpace,
+            format!(
+                "need {} at {}, {} free",
+                format_size(required),
+                dir.display(),
+                format_size(available)
+            ),
+        )
+        .param("required", format_size(required))
+        .param("available", format_size(available)));
+    }
+    Ok(())
+}
+
+/// Removes leftover files from `dir` (for example an interrupted download after a crash).
+/// Returns the number of removed entries; missing directories are ignored.
+pub fn cleanup_downloads_dir(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let result = if path.is_dir() {
+            std::fs::remove_dir_all(&path)
+        } else {
+            std::fs::remove_file(&path)
+        };
+        match result {
+            Ok(()) => removed += 1,
+            Err(err) => tracing::warn!(
+                target: "install",
+                "could not remove leftover download {}: {err}",
+                path.display()
+            ),
+        }
+    }
+    removed
+}
+
 fn to_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -666,6 +738,46 @@ pub async fn run_installer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formats_sizes_for_error_messages() {
+        assert_eq!(format_size(512), "512 B");
+        assert_eq!(format_size(1536), "2 KB");
+        assert_eq!(format_size(640 * 1024 * 1024), "640 MB");
+        assert_eq!(format_size(3 * 1024 * 1024 * 1024 / 2), "1.5 GB");
+    }
+
+    #[test]
+    fn disk_space_check_rejects_impossible_download_sizes() {
+        let dir = std::env::temp_dir();
+        assert!(ensure_disk_space(&dir, None).is_ok());
+        assert!(ensure_disk_space(&dir, Some(0)).is_ok());
+        // A size far beyond any disk catches the insufficient-space path on every platform.
+        let err = ensure_disk_space(&dir, Some(u64::MAX / 2)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InsufficientDiskSpace);
+        assert!(err.params.contains_key("required"));
+        assert!(err.params.contains_key("available"));
+    }
+
+    #[test]
+    fn cleanup_removes_leftover_files_and_directories() {
+        let dir = std::env::temp_dir().join(format!(
+            "drivyn-cleanup-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.exe"), b"a").unwrap();
+        std::fs::write(dir.join("sub").join("b.cab"), b"b").unwrap();
+        assert_eq!(cleanup_downloads_dir(&dir), 2);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        // Missing directory is a no-op.
+        assert_eq!(cleanup_downloads_dir(&dir.join("missing")), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn sanitizes_file_stems() {

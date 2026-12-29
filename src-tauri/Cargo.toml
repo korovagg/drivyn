@@ -1,6 +1,6 @@
 [package]
 name = "drivyn"
-version = "0.6.0"
+version = "0.7.0"
 description = "Drivyn — a lightweight driver and software updater for Windows"
 authors = ["Korowin"]
 license = "MIT"
@@ -25,12 +25,15 @@ tauri-plugin-notification = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 url = "2"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4"] }
 windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Globalization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Console",
   "Win32_System_Pipes",
   "Win32_System_Registry",
   "Win32_System_Threading",
